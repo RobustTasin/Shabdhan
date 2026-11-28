@@ -109,24 +109,27 @@ export default function BangladeshChoroplethMap({
   onAreaSelect,
 }: Props) {
   const [features, setFeatures] = useState<MapFeature[]>([]);
+  const [loadedLevel, setLoadedLevel] = useState<Level | null>(null);
   const [loadError, setLoadError] = useState("");
   const [hovered, setHovered] = useState("");
 
   useEffect(() => {
     let active = true;
     setLoadError("");
+    setLoadedLevel(null);
     setFeatures([]);
     readMapLayer(level)
-      .then((result) => { if (active) setFeatures(result); })
+      .then((result) => { if (active) { setFeatures(result); setLoadedLevel(level); } })
       .catch((error: unknown) => { if (active) setLoadError(error instanceof Error ? error.message : "Map boundaries could not be loaded."); });
     return () => { active = false; };
   }, [level]);
 
-  const visibleFeatures = useMemo(() => features.filter((feature) => {
+  const hasCurrentLayer = loadedLevel === level;
+  const visibleFeatures = useMemo(() => (hasCurrentLayer ? features : []).filter((feature) => {
     if (level === "district" && division && normalizeName(feature.properties.division_name ?? "") !== normalizeName(division)) return false;
     if (level === "subdistrict" && (normalizeName(feature.properties.division_name ?? "") !== normalizeName(division) || normalizeName(feature.properties.district_name ?? "") !== normalizeName(district))) return false;
     return true;
-  }), [features, level, division, district]);
+  }), [features, hasCurrentLayer, level, division, district]);
 
   const prepared = useMemo(() => {
     const positions = visibleFeatures.flatMap(featurePositions).filter((position) => Number.isFinite(position[0]) && Number.isFinite(position[1]));
@@ -167,7 +170,7 @@ export default function BangladeshChoroplethMap({
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(17rem,0.85fr)]">
       <div className="relative min-h-[24rem] overflow-hidden rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-2 sm:p-4">
-        {loadError ? <p role="alert" className="m-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{loadError}</p> : !features.length ? <p className="p-8 text-center text-sm text-slate-500">Loading Bangladesh map…</p> : !visibleFeatures.length ? <p className="p-8 text-center text-sm text-slate-500">No map boundaries are available for this area.</p> : (
+        {loadError ? <p role="alert" className="m-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{loadError}</p> : !hasCurrentLayer ? <p className="p-8 text-center text-sm text-slate-500">Loading Bangladesh map…</p> : !visibleFeatures.length ? <p className="p-8 text-center text-sm text-slate-500">No map boundaries are available for this area.</p> : (
           <svg viewBox={`0 0 ${prepared.width} ${prepared.height}`} role="group" aria-label={`${level === "division" ? "Bangladesh divisions" : level === "district" ? `${division || "Bangladesh"} districts` : `${district} subdistricts`} report map`} className="mx-auto block max-h-[38rem] w-full">
             <defs><filter id="map-shadow" x="-15%" y="-15%" width="130%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#0f513d" floodOpacity="0.14" /></filter></defs>
             <g filter="url(#map-shadow)">
