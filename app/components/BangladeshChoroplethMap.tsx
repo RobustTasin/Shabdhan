@@ -79,9 +79,9 @@ function countFor(statistics: PublicReportStatistic[], label: string) {
 }
 
 function colorFor(count: number, maximum: number) {
-  if (!count || !maximum) return "#dcfce7";
+  if (!count || !maximum) return "#cfe9df";
   const ratio = Math.log1p(count) / Math.log1p(maximum);
-  const start = [134, 239, 172];
+  const start = [76, 145, 126];
   const middle = [250, 204, 21];
   const end = [220, 38, 38];
   const from = ratio < 0.45 ? start : middle;
@@ -169,7 +169,7 @@ export default function BangladeshChoroplethMap({
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(17rem,0.85fr)]">
-      <div className="relative min-h-[24rem] overflow-hidden rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-2 sm:p-4">
+      <div className="relative min-h-[24rem] overflow-hidden rounded-2xl border border-[#cfe5dc] bg-gradient-to-br from-[#e7f4ef] via-[#f8fcfa] to-[#e5f2ed] p-2 sm:p-4">
         {loadError ? <p role="alert" className="m-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{loadError}</p> : !hasCurrentLayer ? <p className="p-8 text-center text-sm text-slate-500">Loading Bangladesh map…</p> : !visibleFeatures.length ? <p className="p-8 text-center text-sm text-slate-500">No map boundaries are available for this area.</p> : (
           <svg viewBox={`0 0 ${prepared.width} ${prepared.height}`} role="group" aria-label={`${level === "division" ? "Bangladesh divisions" : level === "district" ? `${division || "Bangladesh"} districts` : `${district} subdistricts`} report map`} className="mx-auto block max-h-[38rem] w-full">
             <defs><filter id="map-shadow" x="-15%" y="-15%" width="130%" height="130%"><feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#0f513d" floodOpacity="0.14" /></filter></defs>
@@ -185,7 +185,7 @@ export default function BangladeshChoroplethMap({
         )}
         <div className="absolute bottom-3 left-3 rounded-xl border border-slate-200/80 bg-white/95 px-3 py-2 shadow-sm backdrop-blur">
           <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Report count</p>
-          <div className="flex items-center gap-2 text-xs text-slate-600"><span>Fewer</span><span className="h-2.5 w-24 rounded-full bg-gradient-to-r from-[#86efac] via-[#facc15] to-[#dc2626]" aria-hidden="true"/><span>More</span></div>
+          <div className="flex items-center gap-2 text-xs text-slate-600"><span>Fewer</span><span className="h-2.5 w-24 rounded-full bg-gradient-to-r from-[#4c917e] via-[#facc15] to-[#dc2626]" aria-hidden="true"/><span>More</span></div>
         </div>
         {hovered && <div className="absolute right-3 top-3 rounded-lg bg-slate-950 px-3 py-2 text-xs font-semibold text-white shadow-lg">{hovered}: {countFor(statistics, hovered).toLocaleString()}</div>}
       </div>
