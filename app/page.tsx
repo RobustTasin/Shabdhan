@@ -282,10 +282,17 @@ export default function Home() {
         searchReports({ categoryId, page: startIndex + offset + 1, limit: 1 })
       ));
       const reports = pages.flatMap((page) => page.reports);
-      setFeeds((current) => ({
-        ...current,
-        [categoryId]: { reports, total: pages[0]?.pagination.total ?? total },
-      }));
+      setFeeds((current) => {
+        const existing = current[categoryId]?.reports ?? [];
+        const cachedReports = existing.slice();
+        reports.forEach((report, offset) => {
+          cachedReports[startIndex + offset] = report;
+        });
+        return {
+          ...current,
+          [categoryId]: { reports: cachedReports, total: pages[0]?.pagination.total ?? total },
+        };
+      });
       loadedFeedWindows.current.add(windowKey);
     } catch (loadError) {
       setCategoryErrors((current) => ({
@@ -377,10 +384,7 @@ export default function Home() {
       const index = current[categoryId] ?? 0;
       const maxStart = Math.max(0, count - cardsPerPage);
       const step = feedAdvanceMode === "all" ? cardsPerPage : 1;
-      const previousPageStart = feedAdvanceMode === "all" && index === maxStart
-        ? Math.floor(Math.max(0, maxStart - 1) / step) * step
-        : index - step;
-      const nextIndex = direction < 0 ? previousPageStart : index + step;
+      const nextIndex = direction < 0 ? index - step : index + step;
       return { ...current, [categoryId]: Math.max(0, Math.min(maxStart, nextIndex)) };
     });
   }
@@ -606,8 +610,30 @@ export default function Home() {
         )}
 
         {loading && (
-          <div className="space-y-5" aria-label="Loading feed">
-            {[0, 1, 2].map((item) => <div key={item} className="h-64 animate-pulse rounded-3xl border border-[#dfeae8] bg-white" />)}
+          <div role="status" aria-live="polite" aria-label="Loading the public feed" className="space-y-6">
+            <div className="rounded-3xl border border-[#dce8e6] bg-white p-5 sm:p-7">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#e7f2f0] text-lg font-bold text-[#176e66]">S</span>
+                <div>
+                  <p className="text-base font-semibold text-[#1d3837]">Loading the public feed</p>
+                  <p className="mt-1 text-sm text-[#70827f]">Fetching recent reports and their categories. This can take a moment on a slow connection.</p>
+                </div>
+                <span aria-hidden="true" className="ml-auto h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-[#d7e8e5] border-t-[#147c72]" />
+              </div>
+            </div>
+            {[0, 1].map((section) => (
+              <section key={section} aria-hidden="true" className="space-y-3">
+                <div className="h-6 w-36 animate-pulse rounded bg-[#e7f0ee]" />
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {[0, 1, 2].map((card) => <div key={card} className="min-h-48 animate-pulse rounded-2xl border border-[#dfeae8] bg-white p-4">
+                    <div className="h-3 w-24 rounded bg-[#e7f0ee]" />
+                    <div className="mt-5 h-5 w-4/5 rounded bg-[#e7f0ee]" />
+                    <div className="mt-3 h-3 w-2/5 rounded bg-[#f0f5f4]" />
+                    <div className="mt-6 h-10 rounded-xl bg-[#f0f5f4]" />
+                  </div>)}
+                </div>
+              </section>
+            ))}
           </div>
         )}
 
@@ -628,7 +654,7 @@ export default function Home() {
           const count = demoMode ? demoReports.length : category.report_count ?? feed.total;
           const shownCount = Math.min(cardsPerPage, Math.max(0, count - index));
           const shownDemoReports = demoReports.slice(index, index + cardsPerPage);
-          const shownReports = demoMode ? [] : feed.reports;
+          const shownReports = demoMode ? [] : feed.reports.slice(index, index + cardsPerPage).filter((report): report is ApiReport => Boolean(report));
 
           return (
             <section key={category.id} data-feed-category={category.id} aria-label={`${category.name} reports`} className="mb-6 sm:mb-7">
