@@ -14,23 +14,28 @@ router.post("/", async (req, res) => {
   const parsed = emailSchema.safeParse(req.body?.email);
   if (!parsed.success) return res.status(400).json({ status: "error", message: "Enter a valid email address" });
   const email = parsed.data;
+  const client = await pool.connect();
   try {
-    const user = await pool.query("SELECT 1 FROM users WHERE LOWER(email) = $1 AND is_active = true", [email]);
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`password-reset-application:${email}`]);
+    const user = await client.query("SELECT 1 FROM users WHERE LOWER(email) = $1 AND is_active = true", [email]);
     if (user.rows.length) {
-      const approvedRequest = await pool.query(
+      const approvedRequest = await client.query(
         "SELECT 1 FROM password_reset_applications WHERE LOWER(email) = $1 AND status = 'APPROVED' AND code_expires_at > NOW() AND attempts < 5 LIMIT 1",
         [email]
       );
       if (!approvedRequest.rows.length) {
-        await pool.query("INSERT INTO password_reset_applications (email) VALUES ($1)", [email]);
+        await client.query("INSERT INTO password_reset_applications (email) VALUES ($1)", [email]);
       }
     }
+    await client.query("COMMIT");
     return res.status(202).json({ status: "ok", message: "If an active account uses this email, the request has been sent to moderators. They will review it and email you a code manually. If you already have a recently approved reset code, use it before requesting another." });
   } catch (error) {
+    await client.query("ROLLBACK");
     if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") return res.status(409).json({ status: "error", message: "A password reset request is already pending for this email" });
     console.error("Failed to create password reset application:", error);
     return res.status(500).json({ status: "error", message: "Unable to submit password reset request" });
-  }
+  } finally { client.release(); }
 });
 
 router.get("/", ...moderators, async (req, res) => {
@@ -61,6 +66,9 @@ router.post("/:id/approve", ...moderators, async (req: AuthenticatedRequest, res
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    const emailResult = await client.query("SELECT email FROM password_reset_applications WHERE id = $1", [id.data]);
+    if (!emailResult.rows.length) { await client.query("ROLLBACK"); return res.status(404).json({ status: "error", message: "Application not found" }); }
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`password-reset-application:${String(emailResult.rows[0].email).toLowerCase()}`]);
     const found = await client.query("SELECT id, application_number, email, status FROM password_reset_applications WHERE id = $1 FOR UPDATE", [id.data]);
     if (!found.rows.length) { await client.query("ROLLBACK"); return res.status(404).json({ status: "error", message: "Application not found" }); }
     const application = found.rows[0];
@@ -89,6 +97,9 @@ router.post("/:id/decline", ...moderators, async (req: AuthenticatedRequest, res
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    const emailResult = await client.query("SELECT email FROM password_reset_applications WHERE id = $1", [id.data]);
+    if (!emailResult.rows.length) { await client.query("ROLLBACK"); return res.status(404).json({ status: "error", message: "Application not found" }); }
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`password-reset-application:${String(emailResult.rows[0].email).toLowerCase()}`]);
     const found = await client.query("SELECT id, application_number, email, status FROM password_reset_applications WHERE id = $1 FOR UPDATE", [id.data]);
     if (!found.rows.length) { await client.query("ROLLBACK"); return res.status(404).json({ status: "error", message: "Application not found" }); }
     const application = found.rows[0];

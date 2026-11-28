@@ -36,7 +36,12 @@ export default function PassResetApplicationsPage() {
     try {
       const result = action === "approve" ? await approvePasswordResetApplication(item.id, code) : await declinePasswordResetApplication(item.id);
       if (action === "approve") setCodes((prev) => ({ ...prev, [item.id]: code }));
-      setNotice(result.message); await load();
+      const nextStatus: PasswordResetApplication["status"] = action === "approve" ? "APPROVED" : "DECLINED";
+      setItems((current) => current.map((application) => application.id === item.id
+        ? { ...application, status: nextStatus, reviewed_at: new Date().toISOString() }
+        : application));
+      setNotice(result.message);
+      setFilter(nextStatus);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to update request"); }
     finally { setBusyId(""); }
   }
