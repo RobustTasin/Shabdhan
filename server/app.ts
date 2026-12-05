@@ -18,6 +18,7 @@ import riskScoresRouter from "./routes/riskScores";
 import notificationsRouter from "./routes/notifications";
 import membershipApplicationsRouter from "./routes/membershipApplications";
 import passwordResetApplicationsRouter from "./routes/passwordResetApplications";
+import adminRoadmapRouter from "./routes/adminRoadmap";
 
 
 const app = express();
@@ -62,6 +63,7 @@ app.use("/api/notifications", notificationsRouter);
 
 app.use("/api/membership-applications", membershipApplicationsRouter);
 app.use("/api/password-reset-applications", passwordResetApplicationsRouter);
+app.use("/api/admin/roadmap", adminRoadmapRouter);
 
 // ============================================================
 // HEALTH CHECK
