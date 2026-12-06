@@ -107,7 +107,7 @@ export default function PublicSiteHeader() {
         {typeof document !== "undefined" && createPortal(<section role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-[80] flex flex-col bg-slate-50 md:hidden">
           <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4"><div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-900 text-sm font-bold text-white">S</span><h1 className="text-lg font-semibold text-slate-900">Menu</h1></div><button type="button" aria-label="Close menu" onClick={closeMenu} className="inline-flex h-10 w-10 items-center justify-center rounded-full text-2xl text-slate-600 hover:bg-slate-100">×</button></div>
           {user && <div className="border-b border-slate-200 bg-white px-7 py-3"><p className="text-sm font-semibold text-slate-900">{user.username}</p><p className="mt-1 text-xs text-slate-500">Signed in to Shabdhan</p></div>}
-          <nav aria-label="Menu links" className="flex-1 overflow-y-auto p-4">{menuLinks}</nav>
+          <nav aria-label="Menu links" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-4">{menuLinks}</nav>
         </section>, document.body)}
       </>}
     </header>
