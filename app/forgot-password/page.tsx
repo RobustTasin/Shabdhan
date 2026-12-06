@@ -38,7 +38,7 @@ export default function ForgotPasswordPage() {
   return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10"><section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
     <div className="text-center"><Link href="/" className="text-2xl font-bold tracking-tight"><BrandWordmark /></Link><p className="mt-2 text-sm text-slate-500">Reset your password</p></div>
     <h1 className="mt-7 text-xl font-semibold text-slate-950">Forgot password?</h1>
-    <p className="mt-2 text-sm leading-6 text-slate-600">A moderator reviews reset requests and manually emails a six-letter code to the account email.</p>
+    <p className="mt-2 text-sm leading-6 text-slate-600">A moderator reviews reset requests. If approved, a six-letter OTP is emailed to the account email.</p>
     {error && <div role="alert" className="mt-5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>}
     {message && <div role="status" className="mt-5 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">{message}</div>}
     {mode === "choose" && <div className="mt-6 grid gap-3"><button onClick={() => { setMode("request"); setMessage(""); }} className="rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white">Get a Code</button><button onClick={() => { setMode("code"); setMessage(""); }} className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-800">I Have a Code</button></div>}

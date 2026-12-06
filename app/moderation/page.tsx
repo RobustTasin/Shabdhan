@@ -221,7 +221,7 @@ export default function ModerationPage() {
         <span className="text-sm font-semibold text-teal-950">Open review queue →</span>
       </Link>
       <Link href="/moderation/pass-reset-applications" className="mt-3 flex flex-col gap-2 rounded-2xl border border-indigo-200 bg-indigo-50 p-5 transition hover:border-indigo-300 hover:bg-indigo-100 sm:flex-row sm:items-center sm:justify-between">
-        <div><h2 className="font-semibold text-indigo-950">Pass-Res Applications</h2><p className="mt-1 text-sm text-indigo-900/75">Review password reset requests, issue a six-letter code, and email it manually.</p></div>
+        <div><h2 className="font-semibold text-indigo-950">Pass-Res Applications</h2><p className="mt-1 text-sm text-indigo-900/75">Review password reset requests and email OTPs automatically after approval.</p></div>
         <span className="text-sm font-semibold text-indigo-950">Open queue →</span>
       </Link>
 

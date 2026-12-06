@@ -4,6 +4,8 @@ import { z } from "zod";
 import { pool } from "../config/database";
 import { AuthenticatedRequest, authenticate, requireRole } from "../middleware/auth";
 import { createAuditLog } from "../utils/audit";
+import { escapeHtml, sendTransactionalEmail } from "../utils/email";
+import { generatePasswordResetOtp } from "../utils/otp";
 
 const router = Router();
 const moderators = [authenticate, requireRole("MODERATOR", "ADMIN")];
@@ -29,7 +31,7 @@ router.post("/", async (req, res) => {
       }
     }
     await client.query("COMMIT");
-    return res.status(202).json({ status: "ok", message: "If an active account uses this email, the request has been sent to moderators. They will review it and email you a code manually. If you already have a recently approved reset code, use it before requesting another." });
+    return res.status(202).json({ status: "ok", message: "If an active account uses this email, the request has been sent to moderators. They will review it and email you an OTP." });
   } catch (error) {
     await client.query("ROLLBACK");
     if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") return res.status(409).json({ status: "error", message: "A password reset request is already pending for this email" });
@@ -60,12 +62,16 @@ router.get("/", ...moderators, async (req, res) => {
 
 router.post("/:id/approve", ...moderators, async (req: AuthenticatedRequest, res) => {
   const id = idSchema.safeParse(req.params.id);
-  const code = z.string().trim().regex(/^[A-Z]{6}$/).safeParse(String(req.body?.code ?? "").toUpperCase());
   if (!id.success) return res.status(404).json({ status: "error", message: "Application not found" });
-  if (!code.success) return res.status(400).json({ status: "error", message: "Enter a six-letter code (A–Z)" });
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended('password-reset-approval-daily-limit', 0))");
+    const acceptedToday = await client.query("SELECT COUNT(*)::int AS count FROM password_reset_applications WHERE status = 'APPROVED' AND reviewed_at >= date_trunc('day', NOW())");
+    if (Number(acceptedToday.rows[0]?.count ?? 0) >= 30) {
+      await client.query("ROLLBACK");
+      return res.status(429).json({ status: "error", message: "The daily password reset approval limit of 30 has been reached. Try again tomorrow." });
+    }
     const emailResult = await client.query("SELECT email FROM password_reset_applications WHERE id = $1", [id.data]);
     if (!emailResult.rows.length) { await client.query("ROLLBACK"); return res.status(404).json({ status: "error", message: "Application not found" }); }
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`password-reset-application:${String(emailResult.rows[0].email).toLowerCase()}`]);
@@ -75,15 +81,22 @@ router.post("/:id/approve", ...moderators, async (req: AuthenticatedRequest, res
     if (application.status !== "PENDING") { await client.query("ROLLBACK"); return res.status(409).json({ status: "error", message: "Only pending applications can be approved" }); }
     const account = await client.query("SELECT 1 FROM users WHERE LOWER(email) = LOWER($1) AND is_active = true", [application.email]);
     if (!account.rows.length) { await client.query("ROLLBACK"); return res.status(409).json({ status: "error", message: "No active account exists for this email" }); }
+    const code = generatePasswordResetOtp();
     await client.query(
       `UPDATE password_reset_applications SET status = 'APPROVED', code_hash = $1,
        code_expires_at = NOW() + INTERVAL '48 hours', attempts = 0,
        reviewed_by = $2, reviewed_at = NOW(), updated_at = NOW() WHERE id = $3`,
-      [await bcrypt.hash(code.data, 10), req.user!.id, id.data]
+      [await bcrypt.hash(code, 10), req.user!.id, id.data]
     );
     await createAuditLog({ userId: req.user!.id, action: "PASSWORD_RESET_APPLICATION_APPROVED", entityType: "password_reset_application", entityId: id.data, newData: { application_number: application.application_number, email: application.email }, req, client });
     await client.query("COMMIT");
-    return res.json({ status: "ok", message: "Request approved. Manually email the six-letter code to the user." });
+    await sendTransactionalEmail({
+      to: application.email,
+      subject: "Your Shabdhan OTP",
+      text: `Your Shabdhan password reset OTP is ${code}. It expires in 48 hours.`,
+      html: `<p>Your Shabdhan password reset OTP is <strong>${escapeHtml(code)}</strong>.</p><p>It expires in 48 hours.</p>`,
+    });
+    return res.json({ status: "ok", message: "Request approved and the reset code was emailed to the user." });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Failed to approve password reset application:", error);
@@ -107,7 +120,7 @@ router.post("/:id/decline", ...moderators, async (req: AuthenticatedRequest, res
     await client.query("UPDATE password_reset_applications SET status = 'DECLINED', reviewed_by = $1, reviewed_at = NOW(), updated_at = NOW() WHERE id = $2", [req.user!.id, id.data]);
     await createAuditLog({ userId: req.user!.id, action: "PASSWORD_RESET_APPLICATION_DECLINED", entityType: "password_reset_application", entityId: id.data, newData: { application_number: application.application_number, email: application.email }, req, client });
     await client.query("COMMIT");
-    return res.json({ status: "ok", message: "Request declined. Manually notify the user if appropriate." });
+    return res.json({ status: "ok", message: "Request declined." });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Failed to decline password reset application:", error);

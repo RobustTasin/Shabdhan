@@ -18,15 +18,15 @@ export async function getMembershipApplications(status: MembershipApplicationSta
   return apiFetch<{ status: string; applications: MembershipApplication[] }>(`/membership-applications?status=${status}`, { token: getToken() ?? undefined });
 }
 
-async function updateMembershipApplication(id: string, action: "approve" | "decline", code?: string) {
-  return apiFetch<{ status: string; message: string }>(`/membership-applications/${encodeURIComponent(id)}/${action}`, { method: "POST", body: code ? { code } : undefined, token: getToken() ?? undefined });
+async function updateMembershipApplication(id: string, action: "approve" | "decline") {
+  return apiFetch<{ status: string; message: string }>(`/membership-applications/${encodeURIComponent(id)}/${action}`, { method: "POST", token: getToken() ?? undefined });
 }
 
-export const approveMembershipApplication = (id: string, code: string) => updateMembershipApplication(id, "approve", code);
+export const approveMembershipApplication = (id: string) => updateMembershipApplication(id, "approve");
 export const declineMembershipApplication = (id: string) => updateMembershipApplication(id, "decline");
 
-export async function issueMembershipApplicationCode(id: string, code: string) {
-  return apiFetch<{ status: string; message: string }>(`/membership-applications/${encodeURIComponent(id)}/code`, { method: "POST", body: { code }, token: getToken() ?? undefined });
+export async function issueMembershipApplicationCode(id: string) {
+  return apiFetch<{ status: string; message: string }>(`/membership-applications/${encodeURIComponent(id)}/code`, { method: "POST", token: getToken() ?? undefined });
 }
 
 export async function completeMembership(input: { email: string; code: string; username: string; password: string }) {
@@ -57,8 +57,8 @@ export function getPasswordResetApplications(status: string) {
   return apiFetch<{ status: string; applications: PasswordResetApplication[] }>(`/password-reset-applications?status=${status}`, { token: getToken() ?? undefined });
 }
 
-export function approvePasswordResetApplication(id: string, code: string) {
-  return apiFetch<{ status: string; message: string }>(`/password-reset-applications/${encodeURIComponent(id)}/approve`, { method: "POST", body: { code }, token: getToken() ?? undefined });
+export function approvePasswordResetApplication(id: string) {
+  return apiFetch<{ status: string; message: string }>(`/password-reset-applications/${encodeURIComponent(id)}/approve`, { method: "POST", token: getToken() ?? undefined });
 }
 
 export function declinePasswordResetApplication(id: string) {
