@@ -15,7 +15,7 @@ export async function verifyMembershipCode(email: string, code: string) {
 }
 
 export async function getMembershipApplications(status: MembershipApplicationStatus | "ALL" = "ALL") {
-  return apiFetch<{ status: string; applications: MembershipApplication[] }>(`/membership-applications?status=${status}`, { token: getToken() ?? undefined });
+  return apiFetch<{ status: string; applications: MembershipApplication[]; daily_limit: number; approved_today: number; remaining_approvals: number }>(`/membership-applications?status=${status}`, { token: getToken() ?? undefined });
 }
 
 async function updateMembershipApplication(id: string, action: "approve" | "decline") {

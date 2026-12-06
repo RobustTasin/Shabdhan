@@ -137,12 +137,17 @@ router.get("/", ...reviewer, async (req: AuthenticatedRequest, res) => {
        FROM membership_applications a LEFT JOIN users reviewer ON reviewer.id = a.reviewed_by
        ${where} ORDER BY CASE WHEN a.status = 'PENDING' THEN 0 ELSE 1 END, a.created_at DESC LIMIT 200`, values
     );
+    const dailyLimit = 70;
+    const dailyCount = await pool.query(
+      "SELECT COUNT(*)::int AS count FROM membership_applications WHERE status = 'APPROVED' AND reviewed_at >= date_trunc('day', NOW())"
+    );
     const applications = result.rows.map((application) => ({
       ...application,
       approval_code: null,
       code_encrypted: undefined,
     }));
-    return res.json({ status: "ok", applications });
+    const approvedToday = Number(dailyCount.rows[0]?.count ?? 0);
+    return res.json({ status: "ok", applications, daily_limit: dailyLimit, approved_today: approvedToday, remaining_approvals: Math.max(0, dailyLimit - approvedToday) });
   } catch (error) {
     console.error("Failed to load membership applications:", error);
     return res.status(500).json({ status: "error", message: "Unable to load membership applications" });
