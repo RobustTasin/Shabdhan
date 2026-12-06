@@ -782,7 +782,7 @@ export default function ReportDetailsPage() {
             <textarea required rows={5} value={editDescription} onChange={(event) => setEditDescription(event.target.value)} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900" />
           </label>
           {editReportError && <p role="alert" className="text-sm text-red-700">{editReportError}</p>}
-          <button type="submit" disabled={savingReport || !editTitle.trim() || !editDescription.trim()} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50">{savingReport ? "Saving…" : "Save and send for review"}</button>
+          <button type="submit" disabled={savingReport || !editTitle.trim() || !editDescription.trim()} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-teal-700 disabled:opacity-50">{savingReport ? "Saving…" : "Save and send for review"}</button>
         </form>
       )}
 
@@ -1019,7 +1019,7 @@ export default function ReportDetailsPage() {
               type="button"
               onClick={() => void handleCreateCorroboration()}
               disabled={submittingCorroboration}
-              className="mt-4 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+              className="mt-4 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-teal-700 disabled:opacity-50"
             >
               {submittingCorroboration
                 ? "Saving..."
