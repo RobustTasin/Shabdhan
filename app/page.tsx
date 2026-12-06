@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "./components/AuthProvider";
+import BrandWordmark from "./components/BrandWordmark";
 import { useAppearance } from "./components/AppearanceProvider";
 import FeedNotifications from "./components/FeedNotifications";
 import ReportPreviewDialog from "./components/ReportPreviewDialog";
@@ -125,6 +126,10 @@ export default function Home() {
   const { theme: feedTheme, setTheme: setFeedTheme } = useAppearance();
   const [categories, setCategories] = useState<Category[]>([]);
   const [feeds, setFeeds] = useState<Record<string, CategoryFeed>>({});
+  const [categoryLoading, setCategoryLoading] = useState<Record<string, boolean>>({});
+  const [categoryErrors, setCategoryErrors] = useState<Record<string, string>>({});
+  const loadedFeedWindows = useRef(new Set<string>());
+  const pendingFeedWindows = useRef(new Set<string>());
   const [activeIndexes, setActiveIndexes] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -260,75 +265,94 @@ export default function Home() {
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [menuOpen]);
 
+  const loadCategoryFeed = useCallback(async (categoryId: string, startIndex: number, total: number) => {
+    const reportCount = Math.min(cardsPerPage, Math.max(0, total - startIndex));
+    if (reportCount === 0) return;
+    const windowKey = `${categoryId}:${startIndex}:${reportCount}`;
+    if (loadedFeedWindows.current.has(windowKey) || pendingFeedWindows.current.has(windowKey)) return;
+
+    pendingFeedWindows.current.add(windowKey);
+    setCategoryLoading((current) => ({ ...current, [categoryId]: true }));
+    setCategoryErrors((current) => ({ ...current, [categoryId]: "" }));
+    try {
+      // Fetch only the cards in this category's currently visible carousel window.
+      // A one-item page lets us request any carousel offset without downloading
+      // the reports before it.
+      const pages = await Promise.all(Array.from({ length: reportCount }, (_, offset) =>
+        searchReports({ categoryId, page: startIndex + offset + 1, limit: 1 })
+      ));
+      const reports = pages.flatMap((page) => page.reports);
+      setFeeds((current) => {
+        const existing = current[categoryId]?.reports ?? [];
+        const cachedReports = existing.slice();
+        reports.forEach((report, offset) => {
+          cachedReports[startIndex + offset] = report;
+        });
+        return {
+          ...current,
+          [categoryId]: { reports: cachedReports, total: pages[0]?.pagination.total ?? total },
+        };
+      });
+      loadedFeedWindows.current.add(windowKey);
+    } catch (loadError) {
+      setCategoryErrors((current) => ({
+        ...current,
+        [categoryId]: loadError instanceof Error ? loadError.message : "Could not load this category.",
+      }));
+    } finally {
+      pendingFeedWindows.current.delete(windowKey);
+      setCategoryLoading((current) => ({ ...current, [categoryId]: false }));
+    }
+  }, [cardsPerPage]);
+
   const loadFeed = useCallback(async () => {
     setLoading(true);
     setError("");
+    loadedFeedWindows.current.clear();
     try {
-      let active: Category[];
+      let activeCategories: Category[];
       try {
         const response = await getCategories();
-        active = response.categories.filter((category) => category.is_active);
-      } catch (categoryError) {
-        console.warn("Could not load categories; deriving them from public reports.", categoryError);
+        activeCategories = response.categories
+          .filter((category) => category.is_active && (category.report_count ?? 0) > 0);
+      } catch {
+        // Keep the public feed usable if the category endpoint is temporarily unavailable.
         const recent = await searchReports({ limit: 100 });
         const derived = new Map<string, Category>();
         for (const report of recent.reports) {
-          const category = report.category;
-          if (category?.id && !derived.has(category.id)) {
-            derived.set(category.id, {
-              id: category.id,
-              name: category.name,
-              description: category.description,
-              is_active: true,
-            });
-          }
+          if (!report.category?.id) continue;
+          const existing = derived.get(report.category.id);
+          derived.set(report.category.id, {
+            ...report.category,
+            is_active: true,
+            report_count: (existing?.report_count ?? 0) + 1,
+          });
         }
-        active = Array.from(derived.values());
+        activeCategories = Array.from(derived.values());
       }
-      const results = await Promise.all(
-        active.map(async (category) => {
-          try {
-            const result = await searchReports({ categoryId: category.id, limit: 8 });
-            return [category.id, { reports: result.reports, total: result.pagination.total }] as const;
-          } catch {
-            return [category.id, { reports: [], total: 0 }] as const;
-          }
-        })
-      );
-
-      let uncategorizedFeed: CategoryFeed = { reports: [], total: 0 };
+      let uncategorizedCategory: Category | null = null;
+      let uncategorizedFeed: CategoryFeed | null = null;
       try {
-        const result = await searchReports({
-          categoryId: UNCATEGORIZED_CATEGORY_ID,
-          limit: 8,
-        });
-        uncategorizedFeed = {
-          reports: result.reports,
-          total: result.pagination.total,
-        };
-      } catch (uncategorizedError) {
-        console.warn("Could not load uncategorized public reports.", uncategorizedError);
+        const result = await searchReports({ categoryId: UNCATEGORIZED_CATEGORY_ID, page: 1, limit: 1 });
+        if (result.pagination.total > 0) {
+          uncategorizedCategory = {
+            id: UNCATEGORIZED_CATEGORY_ID,
+            name: "Uncategorized",
+            description: "Public reports that have not been assigned a category.",
+            is_active: true,
+            report_count: result.pagination.total,
+          };
+          uncategorizedFeed = { reports: result.reports, total: result.pagination.total };
+          loadedFeedWindows.current.add(`${UNCATEGORIZED_CATEGORY_ID}:0:1`);
+        }
+      } catch {
+        // Older API versions may not support uncategorized filtering.
       }
 
-      const categoriesWithUncategorized = uncategorizedFeed.reports.length
-        ? [
-            ...active,
-            {
-              id: UNCATEGORIZED_CATEGORY_ID,
-              name: "Uncategorized",
-              description: "Public reports that have not been assigned a category.",
-              is_active: true,
-            },
-          ]
-        : active;
-      const feedsByCategory = Object.fromEntries(results) as Record<string, CategoryFeed>;
-      if (uncategorizedFeed.reports.length) {
-        feedsByCategory[UNCATEGORIZED_CATEGORY_ID] = uncategorizedFeed;
-      }
-
-      setCategories(categoriesWithUncategorized);
-      setFeeds(feedsByCategory);
+      setCategories(uncategorizedCategory ? [...activeCategories, uncategorizedCategory] : activeCategories);
+      setFeeds(uncategorizedFeed ? { [UNCATEGORIZED_CATEGORY_ID]: uncategorizedFeed } : {});
       setActiveIndexes({});
+      setCategoryErrors({});
     } catch {
       setError("We couldn’t load the public feed. Please try again.");
     } finally {
@@ -340,15 +364,27 @@ export default function Home() {
     void loadFeed();
   }, [loadFeed]);
 
+  useEffect(() => {
+    if (loading || error || categories.length === 0 || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const categoryId = (entry.target as HTMLElement).dataset.feedCategory;
+        const category = categories.find((item) => item.id === categoryId);
+        if (!categoryId || !category) continue;
+        void loadCategoryFeed(categoryId, activeIndexes[categoryId] ?? 0, category.report_count ?? 0);
+      }
+    }, { rootMargin: "240px 0px" });
+
+    document.querySelectorAll<HTMLElement>("[data-feed-category]").forEach((section) => observer.observe(section));
+    return () => observer.disconnect();
+  }, [categories, activeIndexes, loading, error, loadCategoryFeed]);
   function moveReport(categoryId: string, direction: -1 | 1, count: number) {
     setActiveIndexes((current) => {
       const index = current[categoryId] ?? 0;
       const maxStart = Math.max(0, count - cardsPerPage);
       const step = feedAdvanceMode === "all" ? cardsPerPage : 1;
-      const previousPageStart = feedAdvanceMode === "all" && index === maxStart
-        ? Math.floor(Math.max(0, maxStart - 1) / step) * step
-        : index - step;
-      const nextIndex = direction < 0 ? previousPageStart : index + step;
+      const nextIndex = direction < 0 ? index - step : index + step;
       return { ...current, [categoryId]: Math.max(0, Math.min(maxStart, nextIndex)) };
     });
   }
@@ -407,7 +443,7 @@ export default function Home() {
     }
   }
 
-  const visibleCategories = categories.filter((category) => feeds[category.id]?.reports.length);
+  const visibleCategories = categories.filter((category) => category.report_count === undefined || category.report_count > 0 || (feeds[category.id]?.total ?? 0) > 0);
   const sampleCategories = categories.slice(0, 3);
   const sampleCategoryNames = ["Online information", "Public services", "Community notices"];
   while (sampleCategories.length < 3) {
@@ -428,11 +464,12 @@ export default function Home() {
         <div className="mx-auto flex h-[68px] w-full items-center gap-3 px-4 sm:px-6 lg:px-8 xl:px-10">
           <Link href="/" aria-label="Shabdhan feed" className="flex shrink-0 items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#123d3b] text-sm font-bold text-[#e1f3ef]">S</span>
-            <span className="text-lg font-semibold tracking-[-0.04em]"><span className="text-[#006A4E]">sha</span><span className="text-[#F42A41]">bd</span><span className="text-[#006A4E]">han.</span></span>
+            <BrandWordmark className="text-lg font-semibold tracking-[-0.04em]" />
           </Link>
 
           <nav aria-label="Main navigation" className="ml-auto flex items-center gap-1.5">
             <a href="#public-feed" className="hidden rounded-full bg-[#e7f1ef] px-3.5 py-2 text-sm font-semibold text-[#245c58] sm:inline-flex">Feed</a>
+            {!user && <Link href="/how-to-use" aria-label="How to use Shabdhan" title="How to use Shabdhan" className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#455e5c] transition hover:bg-[#e7f1ef]"><span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full border border-current text-xs font-bold">?</span></Link>}
             <button type="button" aria-label={searchOpen ? "Close search" : "Open search"} aria-expanded={searchOpen} onClick={() => setSearchOpen(searchOpen ? false : true)} className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#455e5c] transition hover:bg-[#e7f1ef]">
               <SearchIcon />
             </button>
@@ -468,7 +505,7 @@ export default function Home() {
             <h2 className="text-base font-semibold text-[#1d3837]">Menu</h2>
             <button type="button" aria-label="Close menu" onClick={() => setMenuOpen(false)} className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#455e5c] hover:bg-[#e7f1ef]"><MenuIcon open /></button>
           </div>
-          <nav aria-label="Menu links" className="mt-2 flex flex-col gap-1">
+          <nav aria-label="Menu links" className="mt-2 grid grid-cols-1 gap-1">
             <Link href={user ? "/me" : "/login?next=%2Fme"} onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Me</Link>
             <section aria-label="Appearance settings" className="rounded-xl px-3 py-1">
               <button type="button" aria-expanded={appearanceOpen} onClick={() => setAppearanceOpen((open) => !open)} className="flex w-full items-center justify-between rounded-xl py-1.5 text-left text-sm font-semibold text-[#1d3837] hover:bg-[#edf4f2]">
@@ -504,7 +541,9 @@ export default function Home() {
             </section>
             <Link href="/search" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Advanced search</Link>
             <Link href="/categories" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Browse categories</Link>
-            <Link href="/my-bangladesh" onClick={() => setMenuOpen(false)} className="rounded-xl bg-[#F42A41] px-3 py-3 text-sm font-semibold text-[#101820] hover:bg-[#e9243b]">আমার বাংলাদেশ</Link>
+            <Link href="/how-to-use" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">How to use Shabdhan</Link>
+            <Link href="/how-to-save-webpage" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">How to save a webpage</Link>
+            <Link href="/my-bangladesh" onClick={() => setMenuOpen(false)} className="site-bangladesh-link rounded-xl px-3 py-3 text-sm font-semibold text-[#F42A41] hover:bg-[#edf4f2]">আমার বাংলাদেশ</Link>
             {user ? <>{(user.role === "MODERATOR" || user.role === "ADMIN") && <Link href="/dashboard" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Dashboard</Link>}<Link href="/create-report" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Create a report</Link><button type="button" onClick={() => { setMenuOpen(false); logout(); }} className="mt-2 rounded-xl border-t border-[#e3eeec] px-3 py-3 text-left text-sm font-semibold text-rose-800 hover:bg-rose-50">Log out</button></> : <><Link href="/login" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Log in</Link><Link href="/apply" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Apply for membership</Link></>}
           </nav>
         </section>}
@@ -517,7 +556,7 @@ export default function Home() {
         </header>
         <div className="flex-1 overflow-y-auto p-4">
           {user && <div className="mb-2 px-3 py-2"><p className="text-sm font-semibold text-[#1d3837]">{user.username}</p><p className="mt-1 text-xs text-[#788279]">Signed in to Shabdhan</p></div>}
-          <nav aria-label="Menu links" className="flex flex-col gap-0.5">
+          <nav aria-label="Menu links" className="grid grid-cols-1 gap-0.5">
             <Link href={user ? "/me" : "/login?next=%2Fme"} onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Me</Link>
             <section aria-label="Appearance settings" className="rounded-xl px-3 py-1">
               <button type="button" aria-expanded={appearanceOpen} onClick={() => setAppearanceOpen((open) => !open)} className="flex w-full items-center justify-between rounded-xl py-2 text-left text-sm font-semibold text-[#1d3837] hover:bg-[#edf4f2]">
@@ -553,7 +592,9 @@ export default function Home() {
             </section>
             <Link href="/search" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Advanced search</Link>
             <Link href="/categories" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Browse categories</Link>
-            <Link href="/my-bangladesh" onClick={() => setMenuOpen(false)} className="rounded-xl bg-[#F42A41] px-3 py-3 text-sm font-semibold text-[#101820] hover:bg-[#e9243b]">আমার বাংলাদেশ</Link>
+            <Link href="/how-to-use" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">How to use Shabdhan</Link>
+            <Link href="/how-to-save-webpage" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">How to save a webpage</Link>
+            <Link href="/my-bangladesh" onClick={() => setMenuOpen(false)} className="site-bangladesh-link rounded-xl px-3 py-3 text-sm font-semibold text-[#F42A41] hover:bg-[#edf4f2]">আমার বাংলাদেশ</Link>
             {user ? <>{(user.role === "MODERATOR" || user.role === "ADMIN") && <Link href="/dashboard" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Dashboard</Link>}<Link href="/create-report" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Create a report</Link><button type="button" onClick={() => { setMenuOpen(false); logout(); }} className="mt-2 rounded-xl border-t border-[#e3eeec] px-3 py-3 text-left text-sm font-semibold text-rose-800 hover:bg-rose-50">Log out</button></> : <><Link href="/login" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Log in</Link><Link href="/apply" onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Apply for membership</Link></>}
           </nav>
           {user && <Link href="/create-report" onClick={() => setMenuOpen(false)} className="mt-4 block rounded-2xl bg-[#123d3b] px-4 py-4 text-center text-sm font-semibold text-white hover:bg-[#1e615b]">+ Create a report</Link>}
@@ -569,8 +610,30 @@ export default function Home() {
         )}
 
         {loading && (
-          <div className="space-y-5" aria-label="Loading feed">
-            {[0, 1, 2].map((item) => <div key={item} className="h-64 animate-pulse rounded-3xl border border-[#dfeae8] bg-white" />)}
+          <div role="status" aria-live="polite" aria-label="Loading the public feed" className="space-y-6">
+            <div className="rounded-3xl border border-[#dce8e6] bg-white p-5 sm:p-7">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#e7f2f0] text-lg font-bold text-[#176e66]">S</span>
+                <div>
+                  <p className="text-base font-semibold text-[#1d3837]">Loading the public feed</p>
+                  <p className="mt-1 text-sm text-[#70827f]">Fetching recent reports and their categories. This can take a moment on a slow connection.</p>
+                </div>
+                <span aria-hidden="true" className="ml-auto h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-[#d7e8e5] border-t-[#147c72]" />
+              </div>
+            </div>
+            {[0, 1].map((section) => (
+              <section key={section} aria-hidden="true" className="space-y-3">
+                <div className="h-6 w-36 animate-pulse rounded bg-[#e7f0ee]" />
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {[0, 1, 2].map((card) => <div key={card} className="min-h-48 animate-pulse rounded-2xl border border-[#dfeae8] bg-white p-4">
+                    <div className="h-3 w-24 rounded bg-[#e7f0ee]" />
+                    <div className="mt-5 h-5 w-4/5 rounded bg-[#e7f0ee]" />
+                    <div className="mt-3 h-3 w-2/5 rounded bg-[#f0f5f4]" />
+                    <div className="mt-6 h-10 rounded-xl bg-[#f0f5f4]" />
+                  </div>)}
+                </div>
+              </section>
+            ))}
           </div>
         )}
 
@@ -588,13 +651,13 @@ export default function Home() {
           const index = activeIndexes[category.id] ?? 0;
           const demoCategoryIndex = sampleCategories.findIndex((item) => item.id === category.id);
           const demoReports = demoMode ? DEMO_REPORTS[demoCategoryIndex] ?? [] : [];
-          const count = demoMode ? demoReports.length : feed.reports.length;
+          const count = demoMode ? demoReports.length : category.report_count ?? feed.total;
           const shownCount = Math.min(cardsPerPage, Math.max(0, count - index));
           const shownDemoReports = demoReports.slice(index, index + cardsPerPage);
-          const shownReports = demoMode ? [] : feed.reports.slice(index, index + cardsPerPage);
+          const shownReports = demoMode ? [] : feed.reports.slice(index, index + cardsPerPage).filter((report): report is ApiReport => Boolean(report));
 
           return (
-            <section key={category.id} aria-label={`${category.name} reports`} className="mb-6 sm:mb-7">
+            <section key={category.id} data-feed-category={category.id} aria-label={`${category.name} reports`} className="mb-6 sm:mb-7">
               <div className="mb-2 flex items-center justify-between gap-3 px-1 py-1">
                 <div className="min-w-0">
                   <h2 className="truncate text-lg font-semibold tracking-[-0.02em] text-[#243b39]"><Link href={`/categories/${encodeURIComponent(category.id)}`} className="rounded-sm hover:text-[#4e817d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4e817d]">{category.name}<span className="sr-only"> — view all reports in this category</span></Link></h2>
@@ -671,8 +734,15 @@ export default function Home() {
                 </article>;
                 })}
                 </div>
+              ) : categoryErrors[category.id] ? (
+                <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+                  <p>Could not load this category. Please try again.</p>
+                  <button type="button" onClick={() => void loadCategoryFeed(category.id, index, count)} className="mt-2 font-semibold underline underline-offset-2">Try again</button>
+                </div>
+              ) : categoryLoading[category.id] ? (
+                <div aria-label={`Loading ${category.name} reports`} className="h-48 animate-pulse rounded-2xl border border-[#dfeae8] bg-white" />
               ) : null}
-              {!demoMode && feed.total > feed.reports.length && <p className="px-1 pt-3 text-xs text-[#81918d]">Showing the {feed.reports.length} newest reports in this category.</p>}
+              {!demoMode && feed.total > feed.reports.length && <p className="px-1 pt-3 text-xs text-[#81918d]">Showing {feed.reports.length} report{feed.reports.length === 1 ? "" : "s"} from this category.</p>}
             </section>
           );
         })}</div>}
@@ -700,8 +770,8 @@ export default function Home() {
 
       <footer className="border-t border-[#e0eae8] bg-white">
         <div className="mx-auto flex max-w-5xl flex-col gap-2 px-4 py-2 text-xs text-[#788279] sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:max-w-none lg:px-8 xl:px-10">
-          <Link href="/" className="font-semibold"><span className="text-[#006A4E]">sha</span><span className="text-[#F42A41]">bd</span><span className="text-[#006A4E]">han.</span></Link>
-          <p>Explore openly. Read carefully. Participate responsibly.</p>
+          <Link href="/" className="font-semibold"><BrandWordmark /></Link>
+          <p>Warn others</p>
         </div>
       </footer>
     </main>

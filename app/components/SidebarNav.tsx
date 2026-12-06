@@ -12,6 +12,7 @@ const navigation = [
   { name: "Evidence", href: "/evidence", icon: "◈" },
   { name: "Disputes", href: "/disputes", icon: "⚖" },
   { name: "Notifications", href: "/notifications", icon: "●" },
+  { name: "How to save a webpage", href: "/how-to-save-webpage", icon: "↗" },
 ];
 
 type SidebarNavProps = {
@@ -78,6 +79,17 @@ export default function SidebarNav({
           <span aria-hidden="true" className={`flex h-6 w-6 shrink-0 items-center justify-center text-base ${pathname === "/dashboard" ? "text-white" : "text-slate-500"}`}>⌂</span>
           {!compact && <span className="truncate text-sm font-medium">Dashboard</span>}
         </Link>}
+
+        {(user?.role === "MODERATOR" || user?.role === "ADMIN") && <>
+          <Link href="/moderation/roadmap" onClick={onNavigate} title={compact ? "Product roadmap" : undefined} aria-label="Product roadmap" className={`flex items-center rounded-lg transition ${compact ? "justify-center px-2 py-3" : "gap-3 px-3 py-2.5"} ${pathname.startsWith("/moderation/roadmap") ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"}`}>
+            <span aria-hidden="true" className={`flex h-6 w-6 shrink-0 items-center justify-center text-base ${pathname.startsWith("/moderation/roadmap") ? "text-white" : "text-slate-500"}`}>↗</span>
+            {!compact && <span className="truncate text-sm font-medium">Product roadmap</span>}
+          </Link>
+          <Link href="/moderation/city-safety" onClick={onNavigate} title={compact ? "City safety" : undefined} aria-label="City safety" className={`flex items-center rounded-lg transition ${compact ? "justify-center px-2 py-3" : "gap-3 px-3 py-2.5"} ${pathname.startsWith("/moderation/city-safety") ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"}`}>
+            <span aria-hidden="true" className={`flex h-6 w-6 shrink-0 items-center justify-center text-base ${pathname.startsWith("/moderation/city-safety") ? "text-white" : "text-slate-500"}`}>⌖</span>
+            {!compact && <span className="truncate text-sm font-medium">City safety</span>}
+          </Link>
+        </>}
 
         {(user?.role === "MODERATOR" || user?.role === "ADMIN") && (
           <>

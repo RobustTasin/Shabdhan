@@ -32,10 +32,10 @@ const AuthContext = createContext<AuthContextValue | undefined>(
   undefined
 );
 
-const PUBLIC_PATHS = ["/", "/login", "/register", "/forgot-password", "/search", "/reports", "/apply", "/membership/accept", "/account/create"];
+const PUBLIC_PATHS = ["/", "/login", "/register", "/forgot-password", "/search", "/reports", "/categories", "/my-bangladesh", "/how-to-use", "/how-to-save-webpage", "/apply", "/membership/accept", "/account/create"];
 
 function isPublicPath(pathname: string) {
-  return PUBLIC_PATHS.includes(pathname) || /^\/reports\/[^/]+$/.test(pathname) || /^\/users\/[^/]+$/.test(pathname);
+  return PUBLIC_PATHS.includes(pathname) || /^\/reports\/[^/]+$/.test(pathname) || /^\/categories\/[^/]+$/.test(pathname) || /^\/users\/[^/]+$/.test(pathname);
 }
 
 export function AuthProvider({
@@ -87,6 +87,28 @@ export function AuthProvider({
     refreshUser().finally(() => {
       setLoading(false);
     });
+  }, []);
+
+  useEffect(() => {
+    const syncSessionFromStorage = (event: StorageEvent) => {
+      if (event.key !== "shabdhan-token" && event.key !== null) return;
+      if (!getToken()) {
+        setUser(null);
+        return;
+      }
+      void refreshUser();
+    };
+    const clearStaleSession = () => {
+      clearAuth();
+      setUser(null);
+    };
+
+    window.addEventListener("storage", syncSessionFromStorage);
+    window.addEventListener("shabdhan:auth-required", clearStaleSession);
+    return () => {
+      window.removeEventListener("storage", syncSessionFromStorage);
+      window.removeEventListener("shabdhan:auth-required", clearStaleSession);
+    };
   }, []);
 
   useEffect(() => {

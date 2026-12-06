@@ -12,7 +12,7 @@ import { withTransaction } from "../utils/transaction";
 import { cloudinary } from "../config/cloudinary";
 import { categoryCodeFromName, parsePublicReportId } from "../../shared/report-id";
 import { ONLINE_INCIDENT_PLATFORMS, type IncidentType } from "../../shared/incident-platforms";
-import { bangladeshSubDistricts, reportCountries } from "../../shared/report-location";
+import { bangladeshCityCorporations, bangladeshDistricts, bangladeshSubDistricts, reportCountries } from "../../shared/report-location";
 
 const router = Router();
 
@@ -49,7 +49,7 @@ router.post(
 
       const incidentType = incident_type as IncidentType;
       const incidentPlatform = incidentType === "ONLINE" ? incident_platform as string : null;
-      const hasAnyLocation = [location_scope, location_country_code, location_division, location_district, location_sub_district].some(Boolean);
+      const hasAnyLocation = [location_scope, location_country_code, location_division, location_district, location_sub_district, location_city_corporation, location_area].some(Boolean);
       if (incidentType === "OFFLINE" && !hasAnyLocation) {
         return res.status(400).json({ status: "error", message: "Choose the incident location." });
       }
@@ -58,17 +58,31 @@ router.post(
       let division: string | null = null;
       let district: string | null = null;
       let subDistrict: string | null = null;
+      let cityCorporation: string | null = null;
+      let area: string | null = null;
       if (hasAnyLocation) {
-        if (location_scope === "BANGLADESH" && location_country_code === "BD" &&
-            typeof location_division === "string" && typeof location_district === "string" && typeof location_sub_district === "string" &&
-            bangladeshSubDistricts(location_division, location_district).includes(location_sub_district)) {
+        const validBangladeshDistrict = location_scope === "BANGLADESH" && location_country_code === "BD" &&
+          typeof location_division === "string" && typeof location_district === "string" &&
+          bangladeshDistricts(location_division).includes(location_district);
+        const validSubDistrict = validBangladeshDistrict && typeof location_sub_district === "string" &&
+          bangladeshSubDistricts(location_division, location_district).includes(location_sub_district) &&
+          !location_city_corporation && !location_area;
+        const validCityCorporation = validBangladeshDistrict && !location_sub_district &&
+          typeof location_city_corporation === "string" &&
+          bangladeshCityCorporations(location_division, location_district).includes(location_city_corporation) &&
+          (!location_area || (typeof location_area === "string" && location_area.trim().length <= 120));
+        const districtOnly = validBangladeshDistrict && !location_sub_district && !location_city_corporation && !location_area;
+        if (validSubDistrict || validCityCorporation || districtOnly) {
           countryCode = "BD"; countryName = "Bangladesh";
-          division = location_division; district = location_district; subDistrict = location_sub_district;
+          division = location_division; district = location_district;
+          subDistrict = validSubDistrict ? location_sub_district : null;
+          cityCorporation = validCityCorporation ? location_city_corporation : null;
+          area = validCityCorporation && typeof location_area === "string" ? location_area.trim() || null : null;
         } else if (location_scope === "ABROAD" && typeof location_country_code === "string" && location_country_code !== "BD") {
           const country = reportCountries.find((item) => item.code === location_country_code);
           if (country) { countryCode = country.code; countryName = country.name; }
         }
-        if (!countryCode) return res.status(400).json({ status: "error", message: "Select a valid location. Bangladesh requires a division, district, and sub-district; abroad requires a country." });
+        if (!countryCode) return res.status(400).json({ status: "error", message: "Select a valid location. Choose a Bangladesh district, then optionally a sub-district or city corporation; abroad requires a country." });
       }
 
       // Validate the social account when the reporter chooses to link one.
@@ -128,8 +142,8 @@ router.post(
           division,
           district,
           subDistrict,
-          location_city_corporation || null,
-          location_area || null,
+          cityCorporation,
+          area,
           title,
           description,
           isAnonymous,
@@ -291,11 +305,12 @@ router.get("/public-status", async (_req, res) => {
 router.get("/public-statistics", async (req, res) => {
   const groupColumns: Record<string, string> = {
     category: "COALESCE(c.name, 'Uncategorized')",
-    location: "CASE WHEN r.location_scope = 'BANGLADESH' THEN CONCAT_WS(', ', r.location_sub_district, r.location_district, r.location_division, r.location_country_name) ELSE COALESCE(r.location_country_name, 'Location not supplied') END",
+    location: "CASE WHEN r.location_scope = 'BANGLADESH' THEN CONCAT_WS(', ', r.location_area, COALESCE(r.location_city_corporation, r.location_sub_district), r.location_district, r.location_division, r.location_country_name) ELSE COALESCE(r.location_country_name, 'Location not supplied') END",
     country: "COALESCE(r.location_country_name, 'Location not supplied')",
     division: "COALESCE(r.location_division, 'Not applicable')",
     district: "COALESCE(r.location_district, 'Not applicable')",
-    sub_district: "COALESCE(r.location_sub_district, 'Not applicable')",
+    city_corporation: "COALESCE(r.location_city_corporation, 'Not applicable')",
+    sub_district: "COALESCE(r.location_city_corporation, r.location_sub_district, 'Not applicable')",
     month: "TO_CHAR(DATE_TRUNC('month', r.created_at), 'YYYY-MM')",
     incident_type: "r.incident_type",
   };
@@ -315,6 +330,14 @@ router.get("/public-statistics", async (req, res) => {
         conditions.push(`r.created_at ${op} $${values.length}::date ${key === "to_month" ? "+ INTERVAL '1 month'" : ""}`);
       }
     }
+    const division = String(req.query.division || "").trim();
+    const district = String(req.query.district || "").trim();
+    const subDistrict = String(req.query.sub_district || "").trim();
+    const cityCorporation = String(req.query.city_corporation || "").trim();
+    if (division) { values.push(division); conditions.push(`r.location_division = $${values.length}`); }
+    if (district) { values.push(district); conditions.push(`r.location_district = $${values.length}`); }
+    if (subDistrict) { values.push(subDistrict); conditions.push(`r.location_sub_district = $${values.length}`); }
+    if (cityCorporation) { values.push(cityCorporation); conditions.push(`r.location_city_corporation = $${values.length}`); }
     const sortBy = String(req.query.sort_by || "count");
     const direction = String(req.query.direction || "desc").toLowerCase() === "asc" ? "ASC" : "DESC";
     const sortExpression = sortBy === "label" ? "label" : "report_count";
@@ -341,6 +364,8 @@ router.get("/search", optionalAuthenticate, async (req: AuthenticatedRequest, re
     const division = String(req.query.division || "").trim();
     const district = String(req.query.district || "").trim();
     const subDistrict = String(req.query.sub_district || "").trim();
+    const cityCorporation = String(req.query.city_corporation || "").trim();
+    const area = String(req.query.area || "").trim();
     const fromMonth = String(req.query.from_month || "").trim();
     const toMonth = String(req.query.to_month || "").trim();
 
@@ -407,6 +432,8 @@ router.get("/search", optionalAuthenticate, async (req: AuthenticatedRequest, re
     if (division) { values.push(division); conditions.push(`r.location_division = $${values.length}`); }
     if (district) { values.push(district); conditions.push(`r.location_district = $${values.length}`); }
     if (subDistrict) { values.push(subDistrict); conditions.push(`r.location_sub_district = $${values.length}`); }
+    if (cityCorporation) { values.push(cityCorporation); conditions.push(`r.location_city_corporation = $${values.length}`); }
+    if (area) { values.push(area); conditions.push(`r.location_area ILIKE $${values.length}`); }
     for (const [month, op] of [[fromMonth, ">="], [toMonth, "<="]] as const) {
       if (month) {
         if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ status: "error", message: "Months must use YYYY-MM format." });
@@ -445,6 +472,8 @@ router.get("/search", optionalAuthenticate, async (req: AuthenticatedRequest, re
          r.location_division,
          r.location_district,
          r.location_sub_district,
+         r.location_city_corporation,
+         r.location_area,
          r.title,
          r.description,
          r.status,
@@ -677,7 +706,7 @@ router.get(
          r.incident_type,
          r.incident_platform,
          r.location_scope, r.location_country_code, r.location_country_name,
-         r.location_division, r.location_district, r.location_sub_district,
+         r.location_division, r.location_district, r.location_sub_district, r.location_city_corporation, r.location_area,
            r.title,
            r.description,
            r.status,

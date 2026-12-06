@@ -6,23 +6,27 @@ export async function submitMembershipApplication(input: { email: string; social
   return apiFetch<{ status: string; message: string; application_number: string }>("/membership-applications", { method: "POST", body: input });
 }
 
-export async function checkMembershipEligibility(email: string, code: string) {
-  return apiFetch<{ status: string; eligible: boolean }>("/membership-applications/eligibility", { method: "POST", body: { email, code } });
+export async function checkMembershipEligibility(email: string) {
+  return apiFetch<{ status: string; eligible: boolean }>("/membership-applications/eligibility", { method: "POST", body: { email } });
+}
+
+export async function verifyMembershipCode(email: string, code: string) {
+  return apiFetch<{ status: string; eligible: boolean }>("/membership-applications/eligibility/code", { method: "POST", body: { email, code } });
 }
 
 export async function getMembershipApplications(status: MembershipApplicationStatus | "ALL" = "ALL") {
-  return apiFetch<{ status: string; applications: MembershipApplication[] }>(`/membership-applications?status=${status}`, { token: getToken() ?? undefined });
+  return apiFetch<{ status: string; applications: MembershipApplication[]; daily_limit: number; approved_today: number; remaining_approvals: number }>(`/membership-applications?status=${status}`, { token: getToken() ?? undefined });
 }
 
-async function updateMembershipApplication(id: string, action: "approve" | "decline", code?: string) {
-  return apiFetch<{ status: string; message: string }>(`/membership-applications/${encodeURIComponent(id)}/${action}`, { method: "POST", body: code ? { code } : undefined, token: getToken() ?? undefined });
+async function updateMembershipApplication(id: string, action: "approve" | "decline") {
+  return apiFetch<{ status: string; message: string }>(`/membership-applications/${encodeURIComponent(id)}/${action}`, { method: "POST", token: getToken() ?? undefined });
 }
 
-export const approveMembershipApplication = (id: string, code: string) => updateMembershipApplication(id, "approve", code);
+export const approveMembershipApplication = (id: string) => updateMembershipApplication(id, "approve");
 export const declineMembershipApplication = (id: string) => updateMembershipApplication(id, "decline");
 
-export async function issueMembershipApplicationCode(id: string, code: string) {
-  return apiFetch<{ status: string; message: string }>(`/membership-applications/${encodeURIComponent(id)}/code`, { method: "POST", body: { code }, token: getToken() ?? undefined });
+export async function issueMembershipApplicationCode(id: string) {
+  return apiFetch<{ status: string; message: string }>(`/membership-applications/${encodeURIComponent(id)}/code`, { method: "POST", token: getToken() ?? undefined });
 }
 
 export async function completeMembership(input: { email: string; code: string; username: string; password: string }) {
@@ -50,11 +54,11 @@ export function completeManualPasswordReset(input: { email: string; code: string
 }
 
 export function getPasswordResetApplications(status: string) {
-  return apiFetch<{ status: string; applications: PasswordResetApplication[] }>(`/password-reset-applications?status=${status}`, { token: getToken() ?? undefined });
+  return apiFetch<{ status: string; applications: PasswordResetApplication[]; daily_limit: number; approved_today: number; remaining_approvals: number }>(`/password-reset-applications?status=${status}`, { token: getToken() ?? undefined });
 }
 
-export function approvePasswordResetApplication(id: string, code: string) {
-  return apiFetch<{ status: string; message: string }>(`/password-reset-applications/${encodeURIComponent(id)}/approve`, { method: "POST", body: { code }, token: getToken() ?? undefined });
+export function approvePasswordResetApplication(id: string) {
+  return apiFetch<{ status: string; message: string }>(`/password-reset-applications/${encodeURIComponent(id)}/approve`, { method: "POST", token: getToken() ?? undefined });
 }
 
 export function declinePasswordResetApplication(id: string) {

@@ -34,6 +34,13 @@ export async function apiFetch<T>(
 
   const data = await response.json().catch(() => null);
 
+  if (response.status === 401 && path !== "/auth/login") {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("shabdhan:auth-required"));
+    }
+    throw new Error("Your session is no longer valid. Sign in again to continue.");
+  }
+
   if (!response.ok) {
     throw new Error(
       data?.message || `Request failed with status ${response.status}`
