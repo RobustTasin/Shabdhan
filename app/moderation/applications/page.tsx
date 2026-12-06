@@ -69,12 +69,9 @@ export default function MembershipApplicationsPage() {
           : await declineMembershipApplication(application.id);
       setNotice(response.message);
       if (action === "approve" || action === "decline") {
-        const nextStatus: MembershipApplicationStatus = action === "approve" ? "APPROVED" : "DECLINED";
-        setApplications((current) => current
-          .map((item) => item.id === application.id
-            ? { ...item, status: nextStatus, reviewed_at: new Date().toISOString() }
-            : item)
-          .filter((item) => item.status === nextStatus));
+        // Remove reviewed items from the currently selected queue immediately.
+        // Keep the selected filter so Pending stays Pending after either action.
+        setApplications((current) => current.filter((item) => item.id !== application.id));
         await loadApplications(filter);
       } else {
         await loadApplications(filter);
