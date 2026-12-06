@@ -178,7 +178,7 @@ export default function MyBangladeshPage() {
             <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
               <button type="button" onClick={showDivisions} className={`rounded-full px-3 py-1.5 ${!selectedDivision ? "bg-teal-50 font-semibold text-teal-900" : "text-teal-800 hover:bg-teal-50"}`}>Bangladesh</button>
               {selectedDivision && <><span aria-hidden="true" className="text-slate-400">/</span><button type="button" onClick={() => { setSelectedDistrict(""); setSelectedArea(""); setMapLevel("district"); }} className={`rounded-full px-3 py-1.5 ${!selectedDistrict ? "bg-teal-50 font-semibold text-teal-900" : "text-teal-800 hover:bg-teal-50"}`}>{selectedDivision}</button></>}
-              {selectedDistrict && <><span aria-hidden="true" className="text-slate-400">/</span><span className="rounded-full bg-teal-50 px-3 py-1.5 font-semibold text-teal-900">{selectedDistrict}</span></>}
+              {selectedDistrict && <><span aria-hidden="true" className="text-slate-400">/</span><button type="button" aria-current={selectedArea ? undefined : "location"} onClick={() => { setSelectedArea(""); setMapLevel("subdistrict"); }} className={`rounded-full px-3 py-1.5 ${!selectedArea ? "bg-teal-50 font-semibold text-teal-900" : "text-teal-800 hover:bg-teal-50"}`}>{selectedDistrict}</button></>}
               {selectedArea && <><span aria-hidden="true" className="text-slate-400">/</span><span className="rounded-full bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-900">{selectedArea}</span></>}
             </div>
           </div>

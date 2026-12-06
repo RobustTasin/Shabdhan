@@ -44,21 +44,35 @@ router.post("/", async (req, res) => {
   const parsed = applicationSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ status: "error", message: parsed.error.issues[0]?.message ?? "Invalid application" });
   const { email, social_platform, social_url } = parsed.data;
+  const client = await pool.connect();
   try {
-    if ((await pool.query("SELECT 1 FROM users WHERE LOWER(email) = $1 LIMIT 1", [email])).rows.length) {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`membership-application:${email}`]);
+    if ((await client.query("SELECT 1 FROM users WHERE LOWER(email) = $1 LIMIT 1", [email])).rows.length) {
+      await client.query("ROLLBACK");
       return res.status(409).json({ status: "error", message: "An account already exists for this email. Try logging in or resetting your password." });
     }
-    const result = await pool.query(
+    const approvedApplication = await client.query(
+      "SELECT 1 FROM membership_applications WHERE LOWER(email) = $1 AND status = 'APPROVED' AND account_created_at IS NULL LIMIT 1",
+      [email]
+    );
+    if (approvedApplication.rows.length) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ status: "error", message: "This email already has an approved application. Use the approval code to create your account, or contact a moderator for a replacement code." });
+    }
+    const result = await client.query(
       `INSERT INTO membership_applications (email, social_platform, social_url)
        VALUES ($1, $2, $3) RETURNING id, application_number::text`,
       [email, social_platform, social_url]
     );
+    await client.query("COMMIT");
     return res.status(201).json({ status: "ok", message: "Application received. We will email you if it is approved.", application_number: result.rows[0].application_number });
   } catch (error) {
+    await client.query("ROLLBACK");
     if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") return res.status(409).json({ status: "error", message: "A pending application already exists for this email." });
     console.error("Failed to submit membership application:", error);
     return res.status(500).json({ status: "error", message: "Unable to submit membership application" });
-  }
+  } finally { client.release(); }
 });
 
 router.post("/eligibility", async (req, res) => {
@@ -147,6 +161,9 @@ async function reviewApplication(id: string, action: "APPROVED" | "DECLINED", re
         return res.status(429).json({ status: "error", message: "The daily membership approval limit of 70 has been reached. Try again tomorrow." });
       }
     }
+    const emailResult = await client.query("SELECT email FROM membership_applications WHERE id = $1", [id]);
+    if (!emailResult.rows.length) { await client.query("ROLLBACK"); return res.status(404).json({ status: "error", message: "Application not found" }); }
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`membership-application:${String(emailResult.rows[0].email).toLowerCase()}`]);
     const found = await client.query("SELECT id, application_number, email, status FROM membership_applications WHERE id = $1 FOR UPDATE", [id]);
     if (!found.rows.length) { await client.query("ROLLBACK"); return res.status(404).json({ status: "error", message: "Application not found" }); }
     const app = found.rows[0];
