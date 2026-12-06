@@ -42,7 +42,7 @@ export default function ApplyForMembershipPage() {
             <section aria-live="polite">
               <span className="inline-flex rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-900">Application received</span>
               <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-950">Thanks for applying.</h1>
-              <p className="mt-3 text-sm leading-6 text-slate-600">Your application number is <strong className="font-mono text-slate-900">{applicationNumber}</strong>. A moderator will review it and manually email you with the decision within 48 hours.</p>
+              <p className="mt-3 text-sm leading-6 text-slate-600">Your application number is <strong className="font-mono text-slate-900">{applicationNumber}</strong>. If approved, we will email you an OTP within 48 hours.</p>
               <p className="mt-3 text-sm leading-6 text-slate-600">If approved, visit account creation and check eligibility with this email. You do not need to create an account before applying.</p>
               <Link href="/account/create" className="mt-5 inline-flex rounded-xl border border-teal-900 px-5 py-3 text-sm font-semibold text-teal-950 hover:bg-teal-50">Check account eligibility</Link>
               <Link href="/" className="mt-7 inline-flex rounded-xl bg-teal-950 px-5 py-3 text-sm font-semibold text-white hover:bg-teal-900">Return to feed</Link>
@@ -51,7 +51,7 @@ export default function ApplyForMembershipPage() {
             <>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-800">Shabdhan membership</p>
               <h1 className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">Apply for membership</h1>
-              <p className="mt-3 text-sm leading-6 text-slate-600">A moderator reviews your application and manually emails you with the decision within 48 hours. If approved, use this email on the account creation page.</p>
+              <p className="mt-3 text-sm leading-6 text-slate-600">A moderator reviews your application within 48 hours. If approved, we will email you an OTP to use on the account creation page.</p>
               {error && <div role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>}
               <form onSubmit={handleSubmit} className="mt-7 space-y-5">
                 <div>

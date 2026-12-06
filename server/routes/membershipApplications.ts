@@ -6,6 +6,8 @@ import { pool } from "../config/database";
 import { JWT_SECRET } from "../config/auth";
 import { AuthenticatedRequest, authenticate, requireRole } from "../middleware/auth";
 import { createAuditLog } from "../utils/audit";
+import { escapeHtml, sendTransactionalEmail } from "../utils/email";
+import { generateMembershipOtp } from "../utils/otp";
 
 const router = Router();
 const reviewer = [authenticate, requireRole("MODERATOR", "ADMIN")];
@@ -51,7 +53,7 @@ router.post("/", async (req, res) => {
        VALUES ($1, $2, $3) RETURNING id, application_number::text`,
       [email, social_platform, social_url]
     );
-    return res.status(201).json({ status: "ok", message: "Application received. A moderator will email you with the decision within 48 hours.", application_number: result.rows[0].application_number });
+    return res.status(201).json({ status: "ok", message: "Application received. We will email you if it is approved.", application_number: result.rows[0].application_number });
   } catch (error) {
     if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") return res.status(409).json({ status: "error", message: "A pending application already exists for this email." });
     console.error("Failed to submit membership application:", error);
@@ -123,9 +125,7 @@ router.get("/", ...reviewer, async (req: AuthenticatedRequest, res) => {
     );
     const applications = result.rows.map((application) => ({
       ...application,
-      approval_code: application.status === "APPROVED" && !application.account_created_at && application.code_expires_at && new Date(application.code_expires_at).getTime() > Date.now()
-        ? decryptApprovalCode(application.code_encrypted)
-        : null,
+      approval_code: null,
       code_encrypted: undefined,
     }));
     return res.json({ status: "ok", applications });
@@ -135,10 +135,18 @@ router.get("/", ...reviewer, async (req: AuthenticatedRequest, res) => {
   }
 });
 
-async function reviewApplication(id: string, action: "APPROVED" | "DECLINED", code: string | undefined, req: AuthenticatedRequest, res: Response) {
+async function reviewApplication(id: string, action: "APPROVED" | "DECLINED", req: AuthenticatedRequest, res: Response) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    if (action === "APPROVED") {
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended('membership-approval-daily-limit', 0))");
+      const acceptedToday = await client.query("SELECT COUNT(*)::int AS count FROM membership_applications WHERE status = 'APPROVED' AND reviewed_at >= date_trunc('day', NOW())");
+      if (Number(acceptedToday.rows[0]?.count ?? 0) >= 70) {
+        await client.query("ROLLBACK");
+        return res.status(429).json({ status: "error", message: "The daily membership approval limit of 70 has been reached. Try again tomorrow." });
+      }
+    }
     const found = await client.query("SELECT id, application_number, email, status FROM membership_applications WHERE id = $1 FOR UPDATE", [id]);
     if (!found.rows.length) { await client.query("ROLLBACK"); return res.status(404).json({ status: "error", message: "Application not found" }); }
     const app = found.rows[0];
@@ -146,16 +154,25 @@ async function reviewApplication(id: string, action: "APPROVED" | "DECLINED", co
     if (action === "APPROVED" && (await client.query("SELECT 1 FROM users WHERE LOWER(email) = LOWER($1)", [app.email])).rows.length) {
       await client.query("ROLLBACK"); return res.status(409).json({ status: "error", message: "An account already exists for this email" });
     }
-    const codeHash = action === "APPROVED" ? await bcrypt.hash(code!, 10) : null;
+    const code = action === "APPROVED" ? generateMembershipOtp() : null;
+    const codeHash = code ? await bcrypt.hash(code, 10) : null;
     await client.query(
       `UPDATE membership_applications SET status = $1, code_hash = $2, code_encrypted = $5,
        code_expires_at = CASE WHEN $1 = 'APPROVED' THEN NOW() + INTERVAL '48 hours' ELSE NULL END,
        attempts = 0, reviewed_by = $3, reviewed_at = NOW(), updated_at = NOW() WHERE id = $4`,
-      [action, codeHash, req.user!.id, id, action === "APPROVED" ? encryptApprovalCode(code!) : null]
+      [action, codeHash, req.user!.id, id, code ? encryptApprovalCode(code) : null]
     );
     await createAuditLog({ userId: req.user!.id, action: `MEMBERSHIP_APPLICATION_${action}`, entityType: "membership_application", entityId: id, newData: { application_number: app.application_number, email: app.email }, req, client });
     await client.query("COMMIT");
-    return res.json({ status: "ok", message: action === "APPROVED" ? "Application approved. Manually email the six-character code to the applicant within 48 hours." : "Application declined. Manually email the applicant with the decision." });
+    if (action === "APPROVED") {
+      await sendTransactionalEmail({
+        to: app.email,
+        subject: "Your Shabdhan OTP",
+        text: `Your Shabdhan OTP is ${code}. It expires in 48 hours.`,
+        html: `<p>Your Shabdhan OTP is <strong>${escapeHtml(code!)}</strong>.</p><p>It expires in 48 hours.</p>`,
+      });
+    }
+    return res.json({ status: "ok", message: action === "APPROVED" ? "Application approved and the OTP was emailed to the applicant." : "Application declined." });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Failed to review membership application:", error);
@@ -165,22 +182,18 @@ async function reviewApplication(id: string, action: "APPROVED" | "DECLINED", co
 
 router.post("/:id/approve", ...reviewer, async (req: AuthenticatedRequest, res) => {
   const id = idSchema.safeParse(req.params.id);
-  const code = codeSchema.safeParse(req.body?.code);
   if (!id.success) return res.status(404).json({ status: "error", message: "Application not found" });
-  if (!code.success) return res.status(400).json({ status: "error", message: "Enter a six-character code using letters and numbers before approving" });
-  return reviewApplication(id.data, "APPROVED", code.data, req, res);
+  return reviewApplication(id.data, "APPROVED", req, res);
 });
 router.post("/:id/decline", ...reviewer, async (req: AuthenticatedRequest, res) => {
   const id = idSchema.safeParse(req.params.id);
   if (!id.success) return res.status(404).json({ status: "error", message: "Application not found" });
-  return reviewApplication(id.data, "DECLINED", undefined, req, res);
+  return reviewApplication(id.data, "DECLINED", req, res);
 });
 
 router.post("/:id/code", ...reviewer, async (req: AuthenticatedRequest, res) => {
   const id = idSchema.safeParse(req.params.id);
-  const code = codeSchema.safeParse(req.body?.code);
   if (!id.success) return res.status(404).json({ status: "error", message: "Application not found" });
-  if (!code.success) return res.status(400).json({ status: "error", message: "Enter a six-character code using letters and numbers" });
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -188,10 +201,17 @@ router.post("/:id/code", ...reviewer, async (req: AuthenticatedRequest, res) => 
     if (!found.rows.length) { await client.query("ROLLBACK"); return res.status(404).json({ status: "error", message: "Application not found" }); }
     const application = found.rows[0];
     if (application.status !== "APPROVED" || application.account_created_at) { await client.query("ROLLBACK"); return res.status(409).json({ status: "error", message: "A code can only be issued for an approved application without an account" }); }
-    await client.query("UPDATE membership_applications SET code_hash = $1, code_encrypted = $2, code_expires_at = NOW() + INTERVAL '48 hours', attempts = 0, reviewed_by = $3, reviewed_at = NOW(), updated_at = NOW() WHERE id = $4", [await bcrypt.hash(code.data, 10), encryptApprovalCode(code.data), req.user!.id, id.data]);
+    const code = generateMembershipOtp();
+    await client.query("UPDATE membership_applications SET code_hash = $1, code_encrypted = $2, code_expires_at = NOW() + INTERVAL '48 hours', attempts = 0, reviewed_by = $3, reviewed_at = NOW(), updated_at = NOW() WHERE id = $4", [await bcrypt.hash(code, 10), encryptApprovalCode(code), req.user!.id, id.data]);
     await createAuditLog({ userId: req.user!.id, action: "MEMBERSHIP_APPLICATION_CODE_ISSUED", entityType: "membership_application", entityId: id.data, newData: { application_number: application.application_number, email: application.email }, req, client });
     await client.query("COMMIT");
-    return res.json({ status: "ok", message: "Code set. Manually email it to the applicant within 48 hours." });
+    await sendTransactionalEmail({
+      to: application.email,
+      subject: "Your Shabdhan membership setup code",
+      text: `Your Shabdhan membership OTP is ${code}. It expires in 48 hours.`,
+      html: `<p>Your Shabdhan membership OTP is <strong>${escapeHtml(code)}</strong>.</p><p>It expires in 48 hours.</p>`,
+    });
+    return res.json({ status: "ok", message: "A new OTP was generated and emailed to the applicant." });
   } catch (error) {
     await client.query("ROLLBACK");
     console.error("Failed to issue membership application code:", error);
