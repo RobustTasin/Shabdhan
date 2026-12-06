@@ -54,7 +54,7 @@ export function completeManualPasswordReset(input: { email: string; code: string
 }
 
 export function getPasswordResetApplications(status: string) {
-  return apiFetch<{ status: string; applications: PasswordResetApplication[] }>(`/password-reset-applications?status=${status}`, { token: getToken() ?? undefined });
+  return apiFetch<{ status: string; applications: PasswordResetApplication[]; daily_limit: number; approved_today: number; remaining_approvals: number }>(`/password-reset-applications?status=${status}`, { token: getToken() ?? undefined });
 }
 
 export function approvePasswordResetApplication(id: string) {
