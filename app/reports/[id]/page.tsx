@@ -833,7 +833,7 @@ export default function ReportDetailsPage() {
             {report.reporter?.username && (
               <div>
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Created by</p>
-                <Link href={`/users/${report.reporter.id}`} className="mt-1 inline-flex text-sm font-medium text-slate-900 hover:text-teal-800 hover:underline">@{report.reporter.username}</Link>
+                {report.reporter.id ? <Link href={`/users/${report.reporter.id}`} className="mt-1 inline-flex text-sm font-medium text-slate-900 hover:text-teal-800 hover:underline">@{report.reporter.username}</Link> : <p className="mt-1 text-sm font-medium text-slate-900">{report.reporter.username}</p>}
               </div>
             )}
             <div className="grid gap-5">

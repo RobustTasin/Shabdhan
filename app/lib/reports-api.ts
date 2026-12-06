@@ -48,6 +48,7 @@ export type ApiReport = {
   location_area?: string | null;
   title: string;
   description: string;
+  is_anonymous?: boolean;
   status: ReportStatus;
   verification_status: VerificationStatus;
   published_at: string | null;
@@ -59,7 +60,7 @@ export type ApiReport = {
   preview_image_url?: string | null;
   verified_evidence_count?: number;
   reporter?: {
-    id: string;
+    id: string | null;
     username: string;
   };
   social_account?: SocialAccount | null;
@@ -245,6 +246,7 @@ export async function createReport(input: {
   location?: ReportLocationValue;
   title: string;
   description: string;
+  is_anonymous?: boolean;
 }): Promise<{ status: string; report: ApiReport }> {
   return apiFetch("/reports", {
     method: "POST",
