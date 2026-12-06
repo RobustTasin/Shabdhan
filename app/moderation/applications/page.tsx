@@ -72,7 +72,10 @@ export default function MembershipApplicationsPage() {
         // Remove reviewed items from the currently selected queue immediately.
         // Keep the selected filter so Pending stays Pending after either action.
         setApplications((current) => current.filter((item) => item.id !== application.id));
-        await loadApplications(filter);
+        if (action === "approve") {
+          setApprovedToday((count) => Math.min(70, count + 1));
+          setRemainingApprovals((count) => count === null ? null : Math.max(0, count - 1));
+        }
       } else {
         await loadApplications(filter);
       }
