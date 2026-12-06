@@ -23,7 +23,12 @@ router.post(
   async (req: AuthenticatedRequest, res) => {
     try {
       const { social_account_id, category_id, incident_type, incident_platform, title, description,
-        location_scope, location_country_code, location_division, location_district, location_sub_district } = req.body;
+        location_scope, location_country_code, location_division, location_district,
+        location_sub_district, location_city_corporation, location_area } = req.body;
+      if (req.body?.is_anonymous !== undefined && typeof req.body.is_anonymous !== "boolean") {
+        return res.status(400).json({ status: "error", message: "is_anonymous must be a boolean" });
+      }
+      const isAnonymous = req.body?.is_anonymous === true;
 
       if (!title || !description || (incident_type !== "ONLINE" && incident_type !== "OFFLINE")) {
         return res.status(400).json({
@@ -102,13 +107,13 @@ router.post(
       // reporter_id comes from the authenticated user
       const result = await pool.query(
         `INSERT INTO reports
-         (reporter_id, social_account_id, category_id, public_report_category_code, incident_type, incident_platform, location_scope, location_country_code, location_country_name, location_division, location_district, location_sub_district, title, description)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+         (reporter_id, social_account_id, category_id, public_report_category_code, incident_type, incident_platform, location_scope, location_country_code, location_country_name, location_division, location_district, location_sub_district, location_city_corporation, location_area, title, description, is_anonymous)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
          RETURNING id, public_report_number, public_report_category_code,
                    reporter_id, social_account_id, category_id,
                    incident_type, incident_platform, location_scope, location_country_code, location_country_name,
-                   location_division, location_district, location_sub_district, title, description, status,
-                   verification_status, published_at,
+                   location_division, location_district, location_sub_district, location_city_corporation, location_area, title, description, status,
+                   verification_status, published_at, is_anonymous,
                    created_at, updated_at`,
         [
           req.user!.id,
@@ -123,8 +128,11 @@ router.post(
           division,
           district,
           subDistrict,
+          location_city_corporation || null,
+          location_area || null,
           title,
           description,
+          isAnonymous,
         ]
       );
 
@@ -194,6 +202,7 @@ router.get(
            r.category_id,
            r.title,
            r.description,
+           r.is_anonymous,
            r.status,
            r.verification_status,
            r.published_at,
@@ -440,6 +449,7 @@ router.get("/search", optionalAuthenticate, async (req: AuthenticatedRequest, re
          r.description,
          r.status,
          r.verification_status,
+         r.is_anonymous,
          r.published_at,
          r.created_at,
          r.updated_at,
@@ -606,7 +616,7 @@ router.get(
            r.public_report_number, r.public_report_category_code,
  r.incident_type,
  r.incident_platform,
-           r.title, r.description, r.status, r.verification_status,
+           r.title, r.description, r.is_anonymous, r.status, r.verification_status,
            r.published_at, r.created_at, r.updated_at,
            json_build_object(
              'id', u.id, 'username', u.username
@@ -672,15 +682,16 @@ router.get(
            r.description,
            r.status,
            r.verification_status,
+           r.is_anonymous,
            r.published_at,
            r.created_at,
            r.updated_at,
            r.reporter_id,
-           json_build_object(
-             'id', u.id,
-             'username', u.username,
-             'is_verified', u.is_verified
-           ) AS reporter,
+           CASE
+             WHEN r.is_anonymous AND NOT COALESCE(r.reporter_id = $2, FALSE) AND NOT $3
+               THEN json_build_object('id', NULL, 'username', 'Anonymous', 'is_verified', FALSE)
+             ELSE json_build_object('id', u.id, 'username', u.username, 'is_verified', u.is_verified)
+           END AS reporter,
            CASE WHEN sa.id IS NULL THEN NULL ELSE json_build_object(
              'id', sa.id,
              'platform', sa.platform,

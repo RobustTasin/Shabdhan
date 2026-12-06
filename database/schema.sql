@@ -165,6 +165,8 @@ CREATE TABLE reports (
         REFERENCES users(id)
         ON DELETE CASCADE,
 
+    is_anonymous BOOLEAN NOT NULL DEFAULT FALSE,
+
     social_account_id UUID
         REFERENCES social_accounts(id)
         ON DELETE CASCADE,
