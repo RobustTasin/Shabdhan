@@ -303,14 +303,14 @@ router.patch(
         "USER",
         "MODERATOR",
         "ADMIN",
-        "ENTITY_OWNER",
+        "SUPER_USER",
       ];
 
       if (!role || !allowedRoles.includes(role)) {
         return res.status(400).json({
           status: "error",
           message:
-            "Role must be USER, MODERATOR, ADMIN, or ENTITY_OWNER",
+            "Role must be USER, MODERATOR, ADMIN, or SUPER_USER",
         });
       }
 

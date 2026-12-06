@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { useAuth } from "../components/AuthProvider";
 import ProfilePageLayout from "../components/ProfilePageLayout";
+import UserRoleBadge from "../components/UserRoleBadge";
 import { getMyDisputes } from "../lib/disputes-api";
 import { getReports, reportStatusLabel, type ApiReport } from "../lib/reports-api";
 import { getPublicProfile, type PublicProfile } from "../lib/users-api";
@@ -93,7 +94,7 @@ export default function MePage() {
             <div aria-hidden="true" className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-2xl font-bold text-teal-950 ring-1 ring-inset ring-teal-100">{initial}</div>
             <div className="min-w-0">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-teal-800">Profile</p>
-              <h2 className="mt-1 truncate text-xl font-semibold text-slate-950">@{user.username}</h2>
+              <div className="mt-1 flex flex-wrap items-center gap-2"><h2 className="truncate text-xl font-semibold text-slate-950">@{user.username}</h2><UserRoleBadge role={user.role} /></div>
               <p className="mt-1 truncate text-sm text-slate-500">{user.email}</p>
               <Link href={`/users/${user.id}`} className="mt-1 inline-flex text-xs font-medium text-teal-900 hover:underline">View public profile</Link>
             </div>

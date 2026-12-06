@@ -16,7 +16,7 @@ CREATE TYPE user_role AS ENUM (
     'USER',
     'MODERATOR',
     'ADMIN',
-    'ENTITY_OWNER'
+    'SUPER_USER'
 );
 
 CREATE TYPE report_status AS ENUM (

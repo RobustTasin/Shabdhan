@@ -19,7 +19,7 @@ const roles: UserRole[] = [
   "USER",
   "MODERATOR",
   "ADMIN",
-  "ENTITY_OWNER",
+  "SUPER_USER",
 ];
 
 function formatDate(value: string) {

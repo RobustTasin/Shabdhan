@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "./AuthProvider";
+import UserRoleBadge from "./UserRoleBadge";
 
 const navigation = [
   { name: "Public Feed", href: "/", icon: "◉" },
@@ -162,9 +163,7 @@ export default function SidebarNav({
                 {user?.username || "User"}
               </div>
 
-              <div className="mt-1 text-xs text-slate-500">
-                {user?.role || "USER"}
-              </div>
+              {user?.role && <div className="mt-1"><UserRoleBadge role={user.role} /></div>}
 
               <button
                 type="button"
