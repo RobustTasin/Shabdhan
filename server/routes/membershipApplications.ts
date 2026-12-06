@@ -180,9 +180,9 @@ async function reviewApplication(id: string, action: "APPROVED" | "DECLINED", re
     const codeHash = code ? await bcrypt.hash(code, 10) : null;
     const updated = await client.query(
       `UPDATE membership_applications SET status = $1, code_hash = $2, code_encrypted = $5,
-       code_expires_at = CASE WHEN $1 = 'APPROVED' THEN NOW() + INTERVAL '48 hours' ELSE NULL END,
+       code_expires_at = CASE WHEN $6 THEN NOW() + INTERVAL '48 hours' ELSE NULL END,
        attempts = 0, reviewed_by = $3, reviewed_at = NOW(), updated_at = NOW() WHERE id = $4 AND status = 'PENDING' RETURNING id`,
-      [action, codeHash, req.user!.id, id, code ? encryptApprovalCode(code) : null]
+      [action, codeHash, req.user!.id, id, code ? encryptApprovalCode(code) : null, action === "APPROVED"]
     );
     if (!updated.rowCount) {
       await client.query("ROLLBACK");
