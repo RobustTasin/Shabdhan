@@ -11,6 +11,11 @@ export const metadata: Metadata = {
   },
   description:
     "Warn others by sharing public community reports and their context. Browsing is open to everyone.",
+  icons: {
+    icon: "/icon.svg",
+    shortcut: "/icon.svg",
+    apple: "/icon.svg",
+  },
   openGraph: {
     type: "website",
     siteName: "Shabdhan",
