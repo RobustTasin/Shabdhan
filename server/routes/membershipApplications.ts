@@ -137,12 +137,17 @@ router.get("/", ...reviewer, async (req: AuthenticatedRequest, res) => {
        FROM membership_applications a LEFT JOIN users reviewer ON reviewer.id = a.reviewed_by
        ${where} ORDER BY CASE WHEN a.status = 'PENDING' THEN 0 ELSE 1 END, a.created_at DESC LIMIT 200`, values
     );
+    const dailyLimit = 70;
+    const dailyCount = await pool.query(
+      "SELECT COUNT(*)::int AS count FROM membership_applications WHERE status = 'APPROVED' AND reviewed_at >= date_trunc('day', NOW())"
+    );
     const applications = result.rows.map((application) => ({
       ...application,
       approval_code: null,
       code_encrypted: undefined,
     }));
-    return res.json({ status: "ok", applications });
+    const approvedToday = Number(dailyCount.rows[0]?.count ?? 0);
+    return res.json({ status: "ok", applications, daily_limit: dailyLimit, approved_today: approvedToday, remaining_approvals: Math.max(0, dailyLimit - approvedToday) });
   } catch (error) {
     console.error("Failed to load membership applications:", error);
     return res.status(500).json({ status: "error", message: "Unable to load membership applications" });
@@ -173,14 +178,23 @@ async function reviewApplication(id: string, action: "APPROVED" | "DECLINED", re
     }
     const code = action === "APPROVED" ? generateMembershipOtp() : null;
     const codeHash = code ? await bcrypt.hash(code, 10) : null;
-    await client.query(
+    const updated = await client.query(
       `UPDATE membership_applications SET status = $1, code_hash = $2, code_encrypted = $5,
        code_expires_at = CASE WHEN $1 = 'APPROVED' THEN NOW() + INTERVAL '48 hours' ELSE NULL END,
-       attempts = 0, reviewed_by = $3, reviewed_at = NOW(), updated_at = NOW() WHERE id = $4`,
+       attempts = 0, reviewed_by = $3, reviewed_at = NOW(), updated_at = NOW() WHERE id = $4 AND status = 'PENDING' RETURNING id`,
       [action, codeHash, req.user!.id, id, code ? encryptApprovalCode(code) : null]
     );
-    await createAuditLog({ userId: req.user!.id, action: `MEMBERSHIP_APPLICATION_${action}`, entityType: "membership_application", entityId: id, newData: { application_number: app.application_number, email: app.email }, req, client });
+    if (!updated.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ status: "error", message: "This application has already been reviewed. Refresh the queue." });
+    }
     await client.query("COMMIT");
+    // A failed audit write must never roll back an application review.
+    try {
+      await createAuditLog({ userId: req.user!.id, action: `MEMBERSHIP_APPLICATION_${action}`, entityType: "membership_application", entityId: id, newData: { application_number: app.application_number, email: app.email }, req });
+    } catch (auditError) {
+      console.error("Membership review committed, but its audit log could not be saved:", auditError);
+    }
     if (action === "APPROVED") {
       await sendTransactionalEmail({
         to: app.email,

@@ -26,6 +26,8 @@ export default function MembershipApplicationsPage() {
   const canModerate = user?.role === "MODERATOR" || user?.role === "ADMIN";
   const [filter, setFilter] = useState<Filter>("PENDING");
   const [applications, setApplications] = useState<MembershipApplication[]>([]);
+  const [remainingApprovals, setRemainingApprovals] = useState<number | null>(null);
+  const [approvedToday, setApprovedToday] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -40,6 +42,8 @@ export default function MembershipApplicationsPage() {
       setLoading(true);
       const response = await getMembershipApplications(status);
       setApplications(response.applications);
+      setRemainingApprovals(response.remaining_approvals);
+      setApprovedToday(response.approved_today);
       setError("");
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Unable to load applications");
@@ -65,14 +69,13 @@ export default function MembershipApplicationsPage() {
           : await declineMembershipApplication(application.id);
       setNotice(response.message);
       if (action === "approve" || action === "decline") {
-        const nextStatus: MembershipApplicationStatus = action === "approve" ? "APPROVED" : "DECLINED";
-        setApplications((current) => current
-          .map((item) => item.id === application.id
-            ? { ...item, status: nextStatus, reviewed_at: new Date().toISOString() }
-            : item)
-          .filter((item) => item.status === nextStatus));
-        if (filter === nextStatus) await loadApplications(nextStatus);
-        else setFilter(nextStatus);
+        // Remove reviewed items from the currently selected queue immediately.
+        // Keep the selected filter so Pending stays Pending after either action.
+        setApplications((current) => current.filter((item) => item.id !== application.id));
+        if (action === "approve") {
+          setApprovedToday((count) => Math.min(70, count + 1));
+          setRemainingApprovals((count) => count === null ? null : Math.max(0, count - 1));
+        }
       } else {
         await loadApplications(filter);
       }
@@ -108,6 +111,10 @@ export default function MembershipApplicationsPage() {
             <option value="ALL">All applications</option>
           </select>
         </label>
+      </div>
+
+      <div role="status" className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-950">
+        Membership approvals today: <strong>{approvedToday} / 70</strong> · <strong>{remainingApprovals ?? "—"}</strong> remaining today
       </div>
 
       {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>}

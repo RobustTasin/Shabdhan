@@ -53,7 +53,9 @@ router.get("/", ...moderators, async (req, res) => {
        FROM password_reset_applications p LEFT JOIN users u ON u.id = p.reviewed_by
        ${where} ORDER BY CASE WHEN p.status = 'PENDING' THEN 0 ELSE 1 END, p.created_at DESC LIMIT 200`, values
     );
-    return res.json({ status: "ok", applications: result.rows });
+    const dailyCount = await pool.query("SELECT COUNT(*)::int AS count FROM password_reset_applications WHERE status = 'APPROVED' AND reviewed_at >= date_trunc('day', NOW())");
+    const approvedToday = Number(dailyCount.rows[0]?.count ?? 0);
+    return res.json({ status: "ok", applications: result.rows, daily_limit: 30, approved_today: approvedToday, remaining_approvals: Math.max(0, 30 - approvedToday) });
   } catch (error) {
     console.error("Failed to load password reset applications:", error);
     return res.status(500).json({ status: "error", message: "Unable to load password reset applications" });
