@@ -48,6 +48,7 @@ export default function PublicSiteHeader() {
       <Link href="/search" onClick={closeMenu} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-slate-100">Advanced search</Link>
       <Link href="/categories" onClick={closeMenu} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-slate-100">Browse categories</Link>
       <Link href="/how-to-use" onClick={closeMenu} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-slate-100">How to use Shabdhan</Link>
+      <Link href="/how-to-save-webpage" onClick={closeMenu} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-slate-100">How to save a webpage</Link>
       <Link href="/my-bangladesh" onClick={closeMenu} className="site-bangladesh-link rounded-xl px-3 py-3 text-sm font-semibold text-[#F42A41] hover:bg-slate-100">আমার বাংলাদেশ</Link>
       {user ? <>
         {isModerator && <Link href="/dashboard" onClick={closeMenu} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-slate-100">Dashboard</Link>}
@@ -102,7 +103,7 @@ export default function PublicSiteHeader() {
         <button type="button" aria-label="Close menu" onClick={closeMenu} className="fixed inset-0 z-40 hidden bg-transparent md:block" />
         <section aria-label="Navigation menu" className="absolute right-3 top-[calc(100%+0.5rem)] z-50 hidden max-h-[calc(100dvh-5rem)] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-xl md:block">
           <div className="flex items-center justify-between border-b border-slate-200 px-2 pb-3"><h2 className="text-base font-semibold text-slate-900">Menu</h2><button type="button" aria-label="Close menu" onClick={closeMenu} className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100">×</button></div>
-          <nav aria-label="Menu links" className="mt-2 flex flex-col gap-1">{menuLinks}<Link href="/how-to-save-webpage" onClick={closeMenu} className="hidden rounded-xl px-3 py-3 text-sm font-medium hover:bg-slate-100 md:block">How to save a webpage</Link></nav>
+          <nav aria-label="Menu links" className="mt-2 flex flex-col gap-1">{menuLinks}</nav>
         </section>
         {typeof document !== "undefined" && createPortal(<section role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-[80] flex flex-col bg-slate-50 md:hidden">
           <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-4"><div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-900 text-sm font-bold text-white">S</span><h1 className="text-lg font-semibold text-slate-900">Menu</h1></div><button type="button" aria-label="Close menu" onClick={closeMenu} className="inline-flex h-10 w-10 items-center justify-center rounded-full text-2xl text-slate-600 hover:bg-slate-100">×</button></div>
