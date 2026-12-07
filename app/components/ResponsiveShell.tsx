@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import SidebarNav from "./SidebarNav";
-import NotificationLink from "./NotificationLink";
 import { useAuth } from "./AuthProvider";
 import BrandWordmark from "./BrandWordmark";
 
@@ -188,7 +187,7 @@ export default function ResponsiveShell({
       </aside>
 
       <main className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6 xl:px-8">
+        <header className="sticky top-0 z-30 flex h-16 items-center border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6 md:hidden">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -210,15 +209,6 @@ export default function ResponsiveShell({
             </Link>
           </div>
 
-          <div className="hidden md:block" />
-
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            <NotificationLink />
-
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-sm font-semibold text-white">
-              U
-            </div>
-          </div>
         </header>
 
         <div className="min-w-0 px-4 py-6 sm:px-6 lg:px-8">

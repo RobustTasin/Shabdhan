@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "./components/AuthProvider";
 import BrandWordmark from "./components/BrandWordmark";
+import UserRoleBadge from "./components/UserRoleBadge";
 import { useAppearance } from "./components/AppearanceProvider";
 import FeedNotifications from "./components/FeedNotifications";
 import ReportPreviewDialog from "./components/ReportPreviewDialog";
@@ -506,7 +507,7 @@ export default function Home() {
             <button type="button" aria-label="Close menu" onClick={() => setMenuOpen(false)} className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#455e5c] hover:bg-[#e7f1ef]"><MenuIcon open /></button>
           </div>
           <nav aria-label="Menu links" className="mt-2 grid grid-cols-1 gap-1">
-            <Link href={user ? "/me" : "/login?next=%2Fme"} onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Me</Link>
+            <Link href={user ? "/me" : "/login?next=%2Fme"} onClick={() => setMenuOpen(false)} className="flex items-center justify-between rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]"><span>Me</span>{user && <UserRoleBadge role={user.role} />}</Link>
             <section aria-label="Appearance settings" className="rounded-xl px-3 py-1">
               <button type="button" aria-expanded={appearanceOpen} onClick={() => setAppearanceOpen((open) => !open)} className="flex w-full items-center justify-between rounded-xl py-1.5 text-left text-sm font-semibold text-[#1d3837] hover:bg-[#edf4f2]">
                 Appearance <span aria-hidden="true" className={`transition-transform ${appearanceOpen ? "rotate-180" : ""}`}>⌄</span>
@@ -555,9 +556,9 @@ export default function Home() {
           <button type="button" aria-label="Close menu" onClick={() => setMenuOpen(false)} className="inline-flex h-10 w-10 items-center justify-center rounded-full text-[#455e5c] hover:bg-[#e7f1ef]"><MenuIcon open /></button>
         </header>
         <div className="flex-1 overflow-y-auto p-4">
-          {user && <div className="mb-2 px-3 py-2"><p className="text-sm font-semibold text-[#1d3837]">{user.username}</p><p className="mt-1 text-xs text-[#788279]">Signed in to Shabdhan</p></div>}
+          {user && <div className="mb-2 px-3 py-2"><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold text-[#1d3837]">{user.username}</p><UserRoleBadge role={user.role} /></div><p className="mt-1 text-xs text-[#788279]">Signed in to Shabdhan</p></div>}
           <nav aria-label="Menu links" className="grid grid-cols-1 gap-0.5">
-            <Link href={user ? "/me" : "/login?next=%2Fme"} onClick={() => setMenuOpen(false)} className="rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]">Me</Link>
+            <Link href={user ? "/me" : "/login?next=%2Fme"} onClick={() => setMenuOpen(false)} className="flex items-center justify-between rounded-xl px-3 py-3 text-sm font-medium hover:bg-[#edf4f2]"><span>Me</span>{user && <UserRoleBadge role={user.role} />}</Link>
             <section aria-label="Appearance settings" className="rounded-xl px-3 py-1">
               <button type="button" aria-expanded={appearanceOpen} onClick={() => setAppearanceOpen((open) => !open)} className="flex w-full items-center justify-between rounded-xl py-2 text-left text-sm font-semibold text-[#1d3837] hover:bg-[#edf4f2]">
                 Appearance <span aria-hidden="true" className={`transition-transform ${appearanceOpen ? "rotate-180" : ""}`}>⌄</span>

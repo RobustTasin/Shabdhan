@@ -22,6 +22,7 @@ export default function CreateReportPage() {
   const [location, setLocation] = useState<ReportLocationValue>({ scope: "", countryCode: "", division: "", district: "", subDistrict: "", cityCorporation: "", area: "" });
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [anonymous, setAnonymous] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -62,6 +63,7 @@ export default function CreateReportPage() {
         location: hasCompleteLocation(location) ? location : undefined,
         title: title.trim(),
         description: description.trim(),
+        is_anonymous: anonymous,
       });
       router.replace(`/reports/${response.report.id}`);
     } catch (cause) {
@@ -108,6 +110,10 @@ export default function CreateReportPage() {
             <label htmlFor="report-description" className="text-sm font-medium text-slate-700">Description</label>
             <textarea id="report-description" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What happened? Include relevant context and dates." rows={6} required className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-100" />
           </div>
+          <label className="flex items-start gap-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-700">
+            <input type="checkbox" checked={anonymous} onChange={(event) => setAnonymous(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-800 focus:ring-teal-700" />
+            <span><span className="block font-semibold text-slate-900">Post anonymously</span><span className="mt-1 block text-xs leading-5 text-slate-600">Your username and profile will be hidden from the public. Moderators can still see who submitted the report.</span></span>
+          </label>
           <fieldset>
             <legend className="text-sm font-medium text-slate-700">Where did the incident happen?</legend>
             <div className="mt-2 grid grid-cols-2 gap-3">

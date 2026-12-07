@@ -4,7 +4,7 @@ export type UserRole =
   | "USER"
   | "MODERATOR"
   | "ADMIN"
-  | "ENTITY_OWNER";
+  | "SUPER_USER";
 
 export type AuthUser = {
   id: string;

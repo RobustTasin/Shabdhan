@@ -55,9 +55,11 @@ router.get("/:id/profile", async (req, res) => {
            (SELECT COUNT(*)::int
             FROM evidence e
             JOIN reports evidence_report ON evidence_report.id = e.report_id
-            WHERE evidence_report.reporter_id = $1) AS evidences
+            WHERE evidence_report.reporter_id = $1
+              AND evidence_report.is_anonymous = FALSE) AS evidences
          FROM reports
-         WHERE reporter_id = $1`,
+         WHERE reporter_id = $1
+           AND is_anonymous = FALSE`,
         [req.params.id]
       ),
       pool.query(
@@ -71,6 +73,7 @@ router.get("/:id/profile", async (req, res) => {
          LEFT JOIN social_accounts sa ON sa.id = r.social_account_id
          LEFT JOIN categories c ON c.id = r.category_id
          WHERE r.reporter_id = $1
+           AND r.is_anonymous = FALSE
            AND r.status = 'PUBLISHED'
            AND r.verification_status = 'VERIFIED'
          ORDER BY COALESCE(r.published_at, r.created_at) DESC, r.id DESC`,
@@ -300,14 +303,14 @@ router.patch(
         "USER",
         "MODERATOR",
         "ADMIN",
-        "ENTITY_OWNER",
+        "SUPER_USER",
       ];
 
       if (!role || !allowedRoles.includes(role)) {
         return res.status(400).json({
           status: "error",
           message:
-            "Role must be USER, MODERATOR, ADMIN, or ENTITY_OWNER",
+            "Role must be USER, MODERATOR, ADMIN, or SUPER_USER",
         });
       }
 

@@ -16,7 +16,7 @@ CREATE TYPE user_role AS ENUM (
     'USER',
     'MODERATOR',
     'ADMIN',
-    'ENTITY_OWNER'
+    'SUPER_USER'
 );
 
 CREATE TYPE report_status AS ENUM (
@@ -165,6 +165,8 @@ CREATE TABLE reports (
     reporter_id UUID NOT NULL
         REFERENCES users(id)
         ON DELETE CASCADE,
+
+    is_anonymous BOOLEAN NOT NULL DEFAULT FALSE,
 
     social_account_id UUID
         REFERENCES social_accounts(id)
