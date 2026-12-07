@@ -376,7 +376,10 @@ router.get("/search", optionalAuthenticate, async (req: AuthenticatedRequest, re
 
     if (search) {
       const reportId = parsePublicReportId(search);
-      const shortHexNumber = /^[0-9a-f]{5,16}$/i.test(search)
+      const normalizedSearchPhone = search.replace(/\D/g, "");
+      const looksLikePhoneNumber = normalizedSearchPhone.length >= 7
+        && /^[+\d\s().-]+$/.test(search);
+      const shortHexNumber = !looksLikePhoneNumber && /^[0-9a-f]{5,16}$/i.test(search)
         ? BigInt(`0x${search}`).toString()
         : null;
       if (shortHexNumber) {
@@ -393,6 +396,10 @@ router.get("/search", optionalAuthenticate, async (req: AuthenticatedRequest, re
       } else {
         values.push(`%${search}%`);
         const searchParam = values.length;
+        const normalizedPhone = search.replace(/\D/g, "");
+        const phoneSearchParam = normalizedPhone.length >= 7
+          ? (values.push(`%${normalizedPhone}%`), values.length)
+          : null;
 
         conditions.push(`
           (
@@ -400,6 +407,14 @@ router.get("/search", optionalAuthenticate, async (req: AuthenticatedRequest, re
             OR r.description ILIKE $${searchParam}
             OR sa.username ILIKE $${searchParam}
             OR sa.display_name ILIKE $${searchParam}
+            OR sa.account_id ILIKE $${searchParam}
+            OR r.location_country_name ILIKE $${searchParam}
+            OR r.location_division ILIKE $${searchParam}
+            OR r.location_district ILIKE $${searchParam}
+            OR r.location_sub_district ILIKE $${searchParam}
+            OR r.location_city_corporation ILIKE $${searchParam}
+            OR r.location_area ILIKE $${searchParam}
+            ${phoneSearchParam ? `OR regexp_replace(COALESCE(r.title, '') || ' ' || COALESCE(r.description, '') || ' ' || COALESCE(sa.account_id, '') || ' ' || COALESCE(sa.username, '') || ' ' || COALESCE(sa.display_name, ''), '[^0-9]', '', 'g') ILIKE $${phoneSearchParam}` : ""}
           )
         `);
       }

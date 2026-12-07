@@ -304,6 +304,10 @@ CREATE TABLE corroborations (
 
     comment TEXT,
 
+    related_report_id UUID
+        REFERENCES reports(id)
+        ON DELETE CASCADE,
+
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
     CONSTRAINT unique_report_corroboration
@@ -316,6 +320,10 @@ CREATE INDEX idx_corroborations_report_id
 
 CREATE INDEX idx_corroborations_user_id
     ON corroborations(user_id);
+
+CREATE INDEX idx_corroborations_related_report_id
+    ON corroborations(related_report_id)
+    WHERE related_report_id IS NOT NULL;
   -- ============================================================
 -- DISPUTES
 -- ============================================================
