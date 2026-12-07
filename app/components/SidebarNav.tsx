@@ -13,6 +13,7 @@ const navigation = [
   { name: "Evidence", href: "/evidence", icon: "◈" },
   { name: "Disputes", href: "/disputes", icon: "⚖" },
   { name: "Notifications", href: "/notifications", icon: "●" },
+  { name: "How to save a webpage", href: "/how-to-save-webpage", icon: "↗", mobileOnly: true },
 ];
 
 type SidebarNavProps = {
@@ -23,6 +24,7 @@ type SidebarNavProps = {
 
 export default function SidebarNav({
   compact = false,
+  mobile = false,
   onNavigate,
 }: SidebarNavProps) {
   const pathname = usePathname();
@@ -35,7 +37,7 @@ export default function SidebarNav({
       }`}
     >
       <div className="flex-1 space-y-1">
-        {navigation.map((item) => {
+        {navigation.filter((item) => !item.mobileOnly || mobile).map((item) => {
           const active =
             pathname === item.href ||
             pathname.startsWith(`${item.href}/`);

@@ -182,6 +182,7 @@ export default function ResponsiveShell({
         </div>
 
         <SidebarNav
+          mobile
           onNavigate={() => setMobileMenuOpen(false)}
         />
       </aside>
