@@ -2,7 +2,6 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import ProfilePageLayout from "../../components/ProfilePageLayout";
 import { useAuth } from "../../components/AuthProvider";
 import { createRoadmapItem, getRoadmapItems, updateRoadmapItem, type RoadmapItem, type RoadmapPriority, type RoadmapStatus } from "../../lib/roadmap-api";
 
@@ -65,16 +64,15 @@ export default function AdminRoadmapPage() {
     } catch (err) { setError(err instanceof Error ? err.message : "Could not update the roadmap item."); }
   }
 
-  if (loading || !allowed) return <ProfilePageLayout><div className="mx-auto max-w-5xl py-16 text-center text-sm text-slate-500">Checking moderator access…</div></ProfilePageLayout>;
+  if (loading || !allowed) return <div className="py-10 text-center text-sm text-slate-500">Checking moderator access…</div>;
 
-  return <ProfilePageLayout>
-    <div className="mx-auto max-w-7xl py-5 sm:py-8">
-      <header className="mb-7">
-        <p className="text-sm font-semibold text-teal-800">Moderator and admin workspace</p>
-        <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-950">Product roadmap</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">Record upcoming Shabdhan improvements, keep their context, and move them through planned, in progress, done, or paused.</p>
+  return <div className="space-y-6">
+      <header>
+        <p className="text-sm font-medium text-slate-500">Moderation</p>
+        <h1 className="mt-1 text-2xl font-semibold text-slate-950">Product roadmap</h1>
+        <p className="mt-2 text-sm text-slate-500">Record upcoming Shabdhan improvements, keep their context, and move them through planned, in progress, done, or paused.</p>
       </header>
-      <form onSubmit={onCreate} className="mb-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <form onSubmit={onCreate} className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
         <h2 className="text-lg font-semibold text-slate-950">Add a plan</h2>
         <div className="mt-4 grid gap-4 md:grid-cols-[1fr_12rem]">
           <label className="text-sm font-medium text-slate-700">Title<input required maxLength={180} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="For example, Dhaka city safety guide" className="mt-1.5 block w-full rounded-xl border border-slate-200 px-3 py-2.5" /></label>
@@ -83,7 +81,7 @@ export default function AdminRoadmapPage() {
         <label className="mt-4 block text-sm font-medium text-slate-700">Notes<textarea maxLength={5000} rows={3} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What should this do, and what needs to happen next?" className="mt-1.5 block w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5" /></label>
         <button disabled={saving || !title.trim()} className="mt-4 rounded-xl bg-teal-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-900 disabled:cursor-not-allowed disabled:opacity-60">{saving ? "Adding…" : "Add to roadmap"}</button>
       </form>
-      {error && <div role="alert" className="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error} <button type="button" onClick={() => void loadItems()} className="ml-2 font-semibold underline">Retry</button></div>}
+      {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error} <button type="button" onClick={() => void loadItems()} className="ml-2 font-semibold underline">Retry</button></div>}
       {loadingItems ? <p className="py-8 text-center text-sm text-slate-500">Loading roadmap…</p> : <div className="grid gap-4 xl:grid-cols-4 md:grid-cols-2">
         {COLUMNS.map((column) => <section key={column.status} aria-label={`${column.title} roadmap items`} className="min-h-64 rounded-2xl border border-slate-200 bg-slate-50 p-4">
           <div className="flex items-center justify-between gap-2"><h2 className="font-semibold text-slate-950">{column.title}</h2><span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-600">{grouped[column.status].length}</span></div>
@@ -96,6 +94,5 @@ export default function AdminRoadmapPage() {
           </article>)}{grouped[column.status].length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-white/70 px-3 py-5 text-center text-sm text-slate-500">No plans here yet.</p>}</div>
         </section>)}
       </div>}
-    </div>
-  </ProfilePageLayout>;
+    </div>;
 }
