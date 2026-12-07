@@ -7,6 +7,7 @@ import {
 } from "../middleware/auth";
 import { createNotification } from "../utils/notifications";
 import { createAuditLog } from "../utils/audit";
+import { withTransaction } from "../utils/transaction";
 const router = Router();
 
 // Get all disputes (Moderator/Admin)
@@ -180,50 +181,65 @@ router.post(
     try {
       const { report_id, reason } = req.body;
 
-      if (!report_id || !reason) {
+      if (typeof report_id !== "string" || typeof reason !== "string" || reason.trim().length < 10 || reason.trim().length > 5000) {
         return res.status(400).json({
           status: "error",
-          message: "Report ID and reason are required",
+          message: "Report ID and a dispute reason of 10 to 5000 characters are required",
         });
       }
 
-      // Make sure the referenced report exists
-      const report = await pool.query(
-        `SELECT id
-         FROM reports
-         WHERE id = $1`,
-        [report_id]
-      );
+      const submission = await withTransaction(async (client) => {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`report-dispute:${report_id}:${req.user!.id}`]);
+        const report = await client.query(
+          `SELECT id, reporter_id, title FROM reports WHERE id = $1 FOR SHARE`,
+          [report_id]
+        );
+        if (report.rows.length === 0) return { kind: "not_found" as const };
 
-      if (report.rows.length === 0) {
+        const pending = await client.query(
+          "SELECT 1 FROM disputes WHERE report_id = $1 AND submitted_by = $2 AND result = 'PENDING' LIMIT 1",
+          [report_id, req.user!.id]
+        );
+        if (pending.rows.length > 0) return { kind: "pending" as const };
+
+        const result = await client.query(
+          `INSERT INTO disputes (report_id, submitted_by, reason)
+           VALUES ($1, $2, $3)
+           RETURNING id, report_id, submitted_by, reason, result, reviewed_by, review_notes, created_at, updated_at`,
+          [report_id, req.user!.id, reason.trim()]
+        );
+        return { kind: "created" as const, dispute: result.rows[0], report: report.rows[0] };
+      });
+
+      if (submission.kind === "not_found") {
         return res.status(404).json({
           status: "error",
           message: "Report not found",
         });
       }
+      if (submission.kind === "pending") {
+        return res.status(409).json({ status: "error", message: "You already have a pending dispute for this report" });
+      }
 
-      // submitted_by comes from the authenticated user
-      const result = await pool.query(
-        `INSERT INTO disputes
-         (report_id, submitted_by, reason)
-         VALUES ($1, $2, $3)
-         RETURNING
-           id,
-           report_id,
-           submitted_by,
-           reason,
-           result,
-           reviewed_by,
-           review_notes,
-           created_at,
-           updated_at`,
-        [report_id, req.user!.id, reason]
-      );
+      if (submission.report.reporter_id !== req.user!.id) {
+        try {
+          await createNotification({
+            userId: submission.report.reporter_id,
+            type: "REPORT_DISPUTED",
+            title: "A dispute was requested",
+            message: `A user asked moderators to review your report “${submission.report.title}”.`,
+            entityType: "report",
+            entityId: report_id,
+          });
+        } catch (notificationError) {
+          console.error("Failed to notify report owner about dispute:", notificationError);
+        }
+      }
 
       res.status(201).json({
         status: "ok",
         message: "Dispute submitted successfully",
-        dispute: result.rows[0],
+        dispute: submission.dispute,
       });
     } catch (error) {
       console.error("Failed to submit dispute:", error);

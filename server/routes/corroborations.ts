@@ -8,18 +8,22 @@ import {
 import { createNotification } from "../utils/notifications";
 import { createAuditLog } from "../utils/audit";
 import { withTransaction } from "../utils/transaction";
+import { parsePublicReportId } from "../../shared/report-id";
 
 const router = Router();
 
 // Create a corroboration
 router.post("/", authenticate, async (req: AuthenticatedRequest, res) => {
   try {
-    const { report_id, comment } = req.body;
+    const { report_id } = req.body;
+    const relatedReportId = typeof req.body.related_report_id === "string"
+      ? parsePublicReportId(req.body.related_report_id)
+      : null;
 
-    if (!report_id) {
+    if (!report_id || !relatedReportId) {
       return res.status(400).json({
         status: "error",
-        message: "Report ID is required",
+        message: "A valid related report ID is required to corroborate this report",
       });
     }
 
@@ -54,11 +58,34 @@ router.post("/", authenticate, async (req: AuthenticatedRequest, res) => {
       });
     }
 
+    const relatedReport = await pool.query(
+      relatedReportId.type === "uuid"
+        ? `SELECT id FROM reports
+           WHERE id = $1::uuid AND status = 'PUBLISHED' AND verification_status = 'VERIFIED'`
+        : `SELECT id FROM reports
+           WHERE public_report_category_code = $1 AND public_report_number = $2::bigint
+             AND status = 'PUBLISHED' AND verification_status = 'VERIFIED'`,
+      relatedReportId.type === "uuid"
+        ? [relatedReportId.uuid]
+        : [relatedReportId.categoryCode, relatedReportId.serial]
+    );
+
+    if (relatedReport.rows.length === 0) {
+      return res.status(404).json({
+        status: "error",
+        message: "Related report not found among published, verified reports",
+      });
+    }
+
+    if (relatedReport.rows[0].id === report_id) {
+      return res.status(400).json({ status: "error", message: "Choose a different report ID" });
+    }
+
     const result = await pool.query(
-      `INSERT INTO corroborations (report_id, user_id, comment)
+      `INSERT INTO corroborations (report_id, user_id, related_report_id)
        VALUES ($1, $2, $3)
-       RETURNING id, report_id, user_id, comment, created_at`,
-      [report_id, req.user!.id, comment || null]
+       RETURNING id, report_id, user_id, comment, related_report_id, created_at`,
+      [report_id, req.user!.id, relatedReport.rows[0].id]
     );
 
     // Let the report owner know (a failure here must not undo the corroboration)
@@ -135,6 +162,10 @@ router.get(
            c.report_id,
            c.user_id,
            c.comment,
+           c.related_report_id,
+           related.title AS related_report_title,
+           related.public_report_category_code AS related_report_category_code,
+           related.public_report_number::text AS related_report_number,
            c.created_at,
            json_build_object(
              'id', u.id,
@@ -143,6 +174,7 @@ router.get(
            ) AS user
          FROM corroborations c
          JOIN users u ON u.id = c.user_id
+         LEFT JOIN reports related ON related.id = c.related_report_id
          WHERE c.report_id = $1
          ORDER BY c.created_at DESC`,
         [req.params.reportId]
@@ -176,6 +208,10 @@ router.get(
            c.report_id,
            c.user_id,
            c.comment,
+           c.related_report_id,
+           related.title AS related_report_title,
+           related.public_report_category_code AS related_report_category_code,
+           related.public_report_number::text AS related_report_number,
            c.created_at,
            json_build_object(
              'id', u.id,
@@ -185,6 +221,7 @@ router.get(
          FROM corroborations c
          JOIN users u ON u.id = c.user_id
          JOIN reports r ON r.id = c.report_id
+         LEFT JOIN reports related ON related.id = c.related_report_id
          WHERE c.id = $1
            AND (
              (r.status = 'PUBLISHED' AND r.verification_status = 'VERIFIED')
