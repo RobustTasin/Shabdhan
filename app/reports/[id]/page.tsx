@@ -39,6 +39,7 @@ import {
   getCorroborationsForReport,
   type ApiCorroboration,
 } from "../../lib/corroborations-api";
+import { createDispute } from "../../lib/disputes-api";
 import { formatPublicReportId } from "../../../shared/report-id";
 
 const MAX_DIRECT_EVIDENCE_BYTES = 12 * 1024 * 1024;
@@ -155,12 +156,16 @@ export default function ReportDetailsPage() {
   const [corroborations, setCorroborations] = useState<ApiCorroboration[]>([]);
   const [corroborationsLoading, setCorroborationsLoading] = useState(true);
   const [corroborationsError, setCorroborationsError] = useState("");
-  const [corroborationComment, setCorroborationComment] = useState("");
+  const [corroborationRelatedReportId, setCorroborationRelatedReportId] = useState("");
   const [submittingCorroboration, setSubmittingCorroboration] = useState(false);
   const [corroborationActionError, setCorroborationActionError] = useState("");
   const [corroborationActionSuccess, setCorroborationActionSuccess] = useState("");
   const [relatedReports, setRelatedReports] = useState<ApiReport[]>([]);
   const [relatedReportsLoading, setRelatedReportsLoading] = useState(true);
+  const [disputeReason, setDisputeReason] = useState("");
+  const [submittingDispute, setSubmittingDispute] = useState(false);
+  const [disputeError, setDisputeError] = useState("");
+  const [disputeSuccess, setDisputeSuccess] = useState("");
 
   const [commentText, setCommentText] = useState("");
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
@@ -508,7 +513,7 @@ export default function ReportDetailsPage() {
   }
 
   async function handleCreateCorroboration() {
-    if (!id || !user || submittingCorroboration) {
+    if (!report?.id || !user || submittingCorroboration || !corroborationRelatedReportId.trim()) {
       return;
     }
 
@@ -518,12 +523,12 @@ export default function ReportDetailsPage() {
 
     try {
       await createCorroboration({
-        report_id: id,
-        comment: corroborationComment.trim() || undefined,
+        report_id: report.id,
+        related_report_id: corroborationRelatedReportId.trim(),
       });
 
       await refreshCorroborations();
-      setCorroborationComment("");
+      setCorroborationRelatedReportId("");
       setCorroborationActionSuccess(
         "Your corroboration was added successfully."
       );
@@ -535,6 +540,22 @@ export default function ReportDetailsPage() {
       );
     } finally {
       setSubmittingCorroboration(false);
+    }
+  }
+
+  async function handleCreateDispute() {
+    if (!report?.id || !user || submittingDispute || disputeReason.trim().length < 10) return;
+    setSubmittingDispute(true);
+    setDisputeError("");
+    setDisputeSuccess("");
+    try {
+      const response = await createDispute({ report_id: report.id, reason: disputeReason.trim() });
+      setDisputeReason("");
+      setDisputeSuccess(response.message);
+    } catch (err) {
+      setDisputeError(err instanceof Error ? err.message : "Failed to submit dispute");
+    } finally {
+      setSubmittingDispute(false);
     }
   }
 
@@ -938,6 +959,29 @@ export default function ReportDetailsPage() {
           </div>
         </section>
         </aside>}
+      <section className="rounded-xl border border-slate-200 bg-white p-5" aria-labelledby="request-dispute-heading">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 id="request-dispute-heading" className="text-lg font-semibold text-slate-950">Request a dispute</h2>
+            <p className="mt-1 max-w-2xl text-sm text-slate-600">If you have specific evidence that this report is inaccurate or missing important context, explain what moderators should review.</p>
+          </div>
+          {user ? (
+            <div className="w-full max-w-2xl">
+              <label htmlFor="report-dispute-reason" className="sr-only">Reason for disputing this report</label>
+              <textarea id="report-dispute-reason" value={disputeReason} onChange={(event) => { setDisputeReason(event.target.value); setDisputeError(""); setDisputeSuccess(""); }} rows={3} maxLength={5000} placeholder="Explain the factual concern and what moderators should verify (at least 10 characters)…" disabled={submittingDispute} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-100 disabled:opacity-60" />
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs text-slate-500">{disputeReason.length}/5000</span>
+                <button type="button" onClick={() => void handleCreateDispute()} disabled={submittingDispute || disputeReason.trim().length < 10} className="rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50">{submittingDispute ? "Submitting…" : "Submit dispute request"}</button>
+              </div>
+              {disputeError && <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{disputeError}</p>}
+              {disputeSuccess && <p role="status" className="mt-3 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">{disputeSuccess}</p>}
+            </div>
+          ) : (
+            <Link href={`/login?next=${encodeURIComponent(`/reports/${id}#request-dispute-heading`)}`} className="inline-flex rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-teal-800">Sign in to request a dispute</Link>
+          )}
+        </div>
+      </section>
+
       <div className="report-detail-interactions">
       <section id="corroborations" className="report-detail-corroborations scroll-mt-24 py-5">
         <div className="flex items-center justify-between gap-3">
@@ -952,14 +996,22 @@ export default function ReportDetailsPage() {
               <h3 className="text-sm font-semibold text-slate-900">Other reports about this subject</h3>
               <p className="mt-1 text-xs leading-5 text-slate-600">Each report has its own ID and review. Reports are grouped here because they reference the same account or entity.</p>
             </div>
-            <Link
-              href={user
-                ? `/create-report?social_account_id=${encodeURIComponent(report.social_account_id)}`
-                : `/login?next=${encodeURIComponent(`/create-report?social_account_id=${report.social_account_id}`)}`}
-              className="inline-flex shrink-0 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
-            >
-              Add another report
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href={`/search?social_account_id=${encodeURIComponent(report.social_account_id)}`}
+                className="inline-flex shrink-0 rounded-lg border border-teal-200 bg-white px-3 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-50"
+              >
+                See all reports about this account
+              </Link>
+              <Link
+                href={user
+                  ? `/create-report?social_account_id=${encodeURIComponent(report.social_account_id)}`
+                  : `/login?next=${encodeURIComponent(`/create-report?social_account_id=${report.social_account_id}`)}`}
+                className="inline-flex shrink-0 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-900 hover:bg-indigo-100"
+              >
+                Add another report
+              </Link>
+            </div>
           </div>
           {relatedReportsLoading ? (
             <p className="mt-4 text-xs text-slate-500">Looking for related public reports…</p>
@@ -987,20 +1039,22 @@ export default function ReportDetailsPage() {
             </h3>
 
             <p className="mt-1 text-xs text-slate-500">
-              Confirm that you support the report. A comment is optional.
+              Add the ID of another published report that independently supports or relates to this report.
             </p>
 
-            <textarea
-              value={corroborationComment}
+            <input
+              aria-label="Related report ID"
+              value={corroborationRelatedReportId}
               onChange={(event) => {
-                setCorroborationComment(event.target.value);
+                setCorroborationRelatedReportId(event.target.value);
                 setCorroborationActionError("");
                 setCorroborationActionSuccess("");
               }}
-              rows={3}
-              placeholder="Add context about why you corroborate this report (optional)..."
+              type="text"
+              maxLength={64}
+              placeholder="Related report ID, for example SRPOTHER-00004"
               disabled={submittingCorroboration}
-              className="mt-4 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200 disabled:opacity-60"
+              className="mt-4 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-100 disabled:opacity-60"
             />
 
             {corroborationActionError && (
@@ -1018,7 +1072,7 @@ export default function ReportDetailsPage() {
             <button
               type="button"
               onClick={() => void handleCreateCorroboration()}
-              disabled={submittingCorroboration}
+              disabled={submittingCorroboration || !corroborationRelatedReportId.trim()}
               className="mt-4 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:bg-teal-700 disabled:opacity-50"
             >
               {submittingCorroboration
@@ -1065,8 +1119,20 @@ export default function ReportDetailsPage() {
                         {new Date(item.created_at).toLocaleString()}
                       </p>
 
+                      {item.related_report_id && (
+                        <p className="mt-3 text-sm text-slate-700">
+                          Supporting report: <Link href={`/reports/${item.related_report_id}`} className="font-semibold text-teal-800 underline underline-offset-2 hover:text-teal-950">
+                            {item.related_report_category_code && item.related_report_number
+                              ? formatPublicReportId(item.related_report_category_code, item.related_report_number)
+                              : item.related_report_title || "Open related report"}
+                          </Link>
+                          {item.related_report_title && <span className="text-slate-600"> · {item.related_report_title}</span>}
+                        </p>
+                      )}
+
                       {item.comment && (
                         <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                          <span className="font-medium">Additional context: </span>
                           {item.comment}
                         </p>
                       )}

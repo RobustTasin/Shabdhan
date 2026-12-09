@@ -19,6 +19,7 @@ export default function SearchPage() {
   const [reports, setReports] = useState<ApiReport[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [search, setSearch] = useState("");
+  const [socialAccountId, setSocialAccountId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [location, setLocation] = useState<ReportLocationValue>({ scope: "", countryCode: "", division: "", district: "", subDistrict: "", cityCorporation: "", area: "" });
   const [fromMonth, setFromMonth] = useState("");
@@ -33,8 +34,10 @@ export default function SearchPage() {
   useEffect(() => {
     const requestedQuery = new URLSearchParams(window.location.search).get("q");
     const requestedCategory = new URLSearchParams(window.location.search).get("category_id");
+    const requestedSocialAccount = new URLSearchParams(window.location.search).get("social_account_id");
     if (requestedQuery) setSearch(requestedQuery);
     if (requestedCategory) setCategoryId(requestedCategory);
+    if (requestedSocialAccount) setSocialAccountId(requestedSocialAccount);
     setInitialized(true);
   }, []);
 
@@ -51,7 +54,7 @@ export default function SearchPage() {
     }, 300);
 
     return () => window.clearTimeout(timer);
-  }, [initialized, search, categoryId, page, location.countryCode, location.division, location.district, location.subDistrict, location.area, fromMonth, toMonth]);
+  }, [initialized, search, categoryId, socialAccountId, page, location.countryCode, location.division, location.district, location.subDistrict, location.cityCorporation, location.area, fromMonth, toMonth]);
 
   async function loadResults() {
     try {
@@ -61,6 +64,7 @@ export default function SearchPage() {
       const response = await searchReports({
         search: search.trim(),
         categoryId,
+        socialAccountId: socialAccountId || undefined,
         countryCode: location.countryCode || undefined,
         division: location.division || undefined,
         district: location.district || undefined,
@@ -104,9 +108,9 @@ export default function SearchPage() {
         <div>
           <h1 className="sr-only">Advanced search</h1>
           <p className="text-sm text-slate-600">
-            Find reports by report name, social-media username, person, brand,
-            company, or category.
+            Find and review related reports about a person, account, organization, or area. Search public names, social usernames, and phone numbers explicitly included in a report, or combine text with category, location, and date filters.
           </p>
+          {socialAccountId && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-950"><span>Showing published reports linked to this reported account.</span><button type="button" onClick={() => { setSocialAccountId(""); setPage(1); }} className="font-semibold underline underline-offset-2">Clear account filter</button></div>}
         </div>
 
         <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -120,7 +124,7 @@ export default function SearchPage() {
                 <input
                   value={search}
                   onChange={(event) => handleSearchChange(event.target.value)}
-                  placeholder="Report name or ID, username, brand or company..."
+                  placeholder="Report title, name, username, public account ID or included phone number..."
                   className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-slate-400"
                 />
               </div>

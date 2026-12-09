@@ -25,6 +25,18 @@ export async function getMyDisputes(): Promise<{
   });
 }
 
+export async function createDispute(input: { report_id: string; reason: string }): Promise<{
+  status: string;
+  message: string;
+  dispute: ApiDispute;
+}> {
+  return apiFetch("/disputes", {
+    method: "POST",
+    token: getToken() ?? undefined,
+    body: input,
+  });
+}
+
 export async function getAllDisputes(): Promise<{
   status: string;
   disputes: ApiDispute[];

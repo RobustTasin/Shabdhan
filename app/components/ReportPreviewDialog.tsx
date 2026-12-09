@@ -11,7 +11,7 @@ import type { ApiReport } from "../lib/reports-api";
 export default function ReportPreviewDialog({ report, onClose }: { report: ApiReport; onClose: () => void }) {
   const { user } = useAuth();
   const [comment, setComment] = useState("");
-  const [supportingNote, setSupportingNote] = useState("");
+  const [supportingReportId, setSupportingReportId] = useState("");
   const [busy, setBusy] = useState<"comment" | "corroboration" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -30,11 +30,11 @@ export default function ReportPreviewDialog({ report, onClose }: { report: ApiRe
   }
 
   async function submitCorroboration() {
-    if (!user || busy) return;
+    if (!user || busy || !supportingReportId.trim()) return;
     setBusy("corroboration"); setError(""); setMessage("");
     try {
-      await createCorroboration({ report_id: report.id, comment: supportingNote.trim() || undefined });
-      setSupportingNote(""); setMessage("Your corroboration was added.");
+      await createCorroboration({ report_id: report.id, related_report_id: supportingReportId.trim() });
+      setSupportingReportId(""); setMessage("Your corroboration was added.");
     } catch (err) { setError(err instanceof Error ? err.message : "Could not corroborate this report."); }
     finally { setBusy(null); }
   }
@@ -53,7 +53,7 @@ export default function ReportPreviewDialog({ report, onClose }: { report: ApiRe
 
         <section className="mt-6 grid gap-4 border-t border-[#e3eeec] pt-5 sm:grid-cols-2">
           <div className="rounded-2xl border border-[#dbe7e5] bg-white p-4"><h3 className="text-sm font-semibold text-[#1d3837]">Comment</h3>{user ? <form onSubmit={submitComment} className="mt-3"><label htmlFor="preview-comment" className="sr-only">Write a comment</label><textarea id="preview-comment" value={comment} onChange={(event) => setComment(event.target.value)} rows={3} maxLength={5000} placeholder="Add context or join the discussion…" disabled={busy !== null} className="w-full resize-y rounded-xl border border-[#dbe7e5] bg-[#fbfdfd] px-3 py-2.5 text-sm text-[#1d3837] outline-none focus:border-[#5a9993] focus:ring-2 focus:ring-[#e4f1ef]" /><button type="submit" disabled={busy !== null || !comment.trim()} className="mt-3 rounded-xl bg-[#0f766e] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#115e59] disabled:opacity-50">{busy === "comment" ? "Posting…" : "Post comment"}</button></form> : <p className="mt-2 text-sm text-[#617573]">Sign in to comment. <Link href={`/login?next=${encodeURIComponent(`/reports/${report.id}#comments`)}`} onClick={onClose} className="font-semibold text-[#24716c] hover:underline">Log in</Link></p>}</div>
-          <div className="rounded-2xl border border-[#dbe7e5] bg-white p-4"><h3 className="text-sm font-semibold text-[#1d3837]">Corroborate</h3>{user ? user.id === report.reporter_id ? <p className="mt-2 text-sm text-[#617573]">You can’t corroborate your own report.</p> : <><label htmlFor="preview-corroboration" className="sr-only">Optional corroboration context</label><textarea id="preview-corroboration" value={supportingNote} onChange={(event) => setSupportingNote(event.target.value)} rows={3} maxLength={2000} placeholder="Add a note (optional)…" disabled={busy !== null} className="mt-3 w-full resize-y rounded-xl border border-[#dbe7e5] bg-[#fbfdfd] px-3 py-2.5 text-sm text-[#1d3837] outline-none focus:border-[#5a9993] focus:ring-2 focus:ring-[#e4f1ef]" /><button type="button" onClick={() => void submitCorroboration()} disabled={busy !== null} className="mt-3 rounded-xl bg-[#0f766e] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#115e59] disabled:opacity-50">{busy === "corroboration" ? "Saving…" : "Corroborate report"}</button></> : <p className="mt-2 text-sm text-[#617573]">Sign in to corroborate. <Link href={`/login?next=${encodeURIComponent(`/reports/${report.id}#corroborations`)}`} onClick={onClose} className="font-semibold text-[#24716c] hover:underline">Log in</Link></p>}</div>
+          <div className="rounded-2xl border border-[#dbe7e5] bg-white p-4"><h3 className="text-sm font-semibold text-[#1d3837]">Corroborate</h3>{user ? user.id === report.reporter_id ? <p className="mt-2 text-sm text-[#617573]">You can’t corroborate your own report.</p> : <><label htmlFor="preview-corroboration" className="sr-only">Related report ID</label><input id="preview-corroboration" type="text" required maxLength={64} value={supportingReportId} onChange={(event) => setSupportingReportId(event.target.value)} placeholder="Related report ID, e.g. SRPOTHER-00004" disabled={busy !== null} className="mt-3 w-full rounded-xl border border-[#dbe7e5] bg-[#fbfdfd] px-3 py-2.5 text-sm text-[#1d3837] outline-none focus:border-[#5a9993] focus:ring-2 focus:ring-[#e4f1ef]" /><button type="button" onClick={() => void submitCorroboration()} disabled={busy !== null || !supportingReportId.trim()} className="mt-3 rounded-xl bg-[#0f766e] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#115e59] disabled:opacity-50">{busy === "corroboration" ? "Saving…" : "Corroborate report"}</button></> : <p className="mt-2 text-sm text-[#617573]">Sign in to corroborate. <Link href={`/login?next=${encodeURIComponent(`/reports/${report.id}#corroborations`)}`} onClick={onClose} className="font-semibold text-[#24716c] hover:underline">Log in</Link></p>}</div>
         </section>
         {error && <p role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</p>}
         {message && <p role="status" className="mt-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">{message}</p>}

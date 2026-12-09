@@ -131,7 +131,7 @@ const guides = [
         <ol className="list-decimal space-y-2 pl-5">
           <li>Read the report and review the available evidence and sources first.</li>
           <li>Sign in and go to the <strong>Corroborations</strong> section.</li>
-          <li>Select <strong>Corroborate report</strong>. Add a short note if you have useful context; the note is optional.</li>
+          <li>Select <strong>Corroborate report</strong> and provide the public ID of a different published, verified report that is relevant to this report.</li>
           <li>Submit only if you have an independent basis for supporting the report. Do not corroborate solely because another person has done so.</li>
         </ol>
         <p className="mt-3 rounded-xl bg-teal-50 px-4 py-3 text-sm">Corroboration records a user’s support. It does not certify the report or prove the claim.</p>
